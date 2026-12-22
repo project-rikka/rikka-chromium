@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Fetches, builds and packs the pinned Chromium, split over jobs that share compiler caches."""
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
+
+REPOSITORY = Path(__file__).resolve().parent.parent
+WORK = Path("/home/runner/engine")
+SOURCE = WORK / "src"
+DEPOT_TOOLS = WORK / "depot_tools"
+CACHE = WORK / "ccache"
+BUILD = "out/engine"
+TARGET = "chrome"
+
+CHROMIUM = "https://chromium.googlesource.com/chromium/src.git"
+DEPOT_TOOLS_REPOSITORY = "https://chromium.googlesource.com/chromium/tools/depot_tools.git"
+
+GCLIENT = f"""solutions = [
+  {{
+    "name": "src",
+    "url": "{CHROMIUM}",
+    "managed": False,
+    "custom_deps": {{}},
+    "custom_vars": {{
+      "checkout_configuration": "small",
+      "checkout_pgo_profiles": True,
+    }},
+  }},
+]
+target_os = ["linux"]
+target_cpu = ["x64"]
+target_os_only = True
+target_cpu_only = True
+"""
+
+STOP_GRACE_SECONDS = 120
+
+
+def run(*command, cwd=SOURCE, **options):
+    print("+", *command, flush=True)
+    environment = os.environ | {
+        "PATH": f"{DEPOT_TOOLS}:{os.environ['PATH']}",
+        "DEPOT_TOOLS_UPDATE": "0",
+        "DEPOT_TOOLS_METRICS": "0",
+    }
+    return subprocess.run([str(part) for part in command], cwd=cwd, env=environment, check=True, **options)
+
+
+def fetch(_):
+    pin = json.loads((REPOSITORY / "upstream.json").read_text())
+    WORK.mkdir(parents=True, exist_ok=True)
+    run("git", "clone", "--depth=1", DEPOT_TOOLS_REPOSITORY, DEPOT_TOOLS, cwd=WORK)
+    run(DEPOT_TOOLS / "ensure_bootstrap", cwd=WORK)
+    run("git", "clone", "--depth=1", f"--branch={pin['version']}", CHROMIUM, SOURCE, cwd=WORK)
+    commit = run("git", "rev-parse", "HEAD", stdout=subprocess.PIPE, text=True).stdout.strip()
+    if commit != pin["commit"]:
+        sys.exit(f"tag {pin['version']} is at {commit}, not the pinned {pin['commit']}")
+    (WORK / ".gclient").write_text(GCLIENT)
+    run("gclient", "sync", "--no-history", "--shallow", "--nohooks", "--jobs=8", cwd=WORK)
+    run("gclient", "runhooks", cwd=WORK)
+
+
+def configure(_):
+    for patch in sorted((REPOSITORY / "patches").rglob("*.patch")):
+        run("git", "apply", "--whitespace=nowarn", patch)
+    overlay = REPOSITORY / "rikka"
+    if overlay.is_dir():
+        shutil.copytree(overlay, SOURCE / "rikka", dirs_exist_ok=True)
+    build = SOURCE / BUILD
+    build.mkdir(parents=True, exist_ok=True)
+    shutil.copy(REPOSITORY / "args.gn", build / "args.gn")
+    run("buildtools/linux64/gn", "gen", BUILD, "--fail-on-unused-args")
+
+
+def pack_source(options):
+    # CIPD installs packages as links from src into .cipd; posix keeps the sub-second times builds compare.
+    trees = [name for name in ("src", ".cipd") if (WORK / name).exists()]
+    run(
+        "tar", "--create", "--format=posix", "--exclude=.git",
+        "--use-compress-program=zstd -T0 -3", "--file", options.archive, *trees, cwd=WORK,
+    )
+
+
+def unpack_source(options):
+    WORK.mkdir(parents=True, exist_ok=True)
+    run("tar", "--extract", "--use-compress-program=zstd -T0", "--file", options.archive, cwd=WORK)
+
+
+def objects_of(shard, shards):
+    """The objects of one shard; hashing paths keeps an object on the shard whose cache holds it."""
+    listed = run(
+        "third_party/ninja/ninja", "-C", BUILD, "-t", "inputs", TARGET, stdout=subprocess.PIPE, text=True,
+    ).stdout.splitlines()
+    objects = [path for path in map(str.strip, listed) if path.endswith(".o")]
+    if not objects:
+        sys.exit(f"{TARGET} has no objects")
+    chosen = [path for path in objects if zlib.crc32(path.encode()) % shards == shard]
+    print(f"shard {shard} of {shards}: {len(chosen)} of {len(objects)} objects", flush=True)
+    return chosen
+
+
+def build(targets, minutes=None):
+    """Builds the targets and returns whether they were finished within the given minutes."""
+    command = ["third_party/siso/cipd/siso", "ninja", "-offline", "-C", BUILD, *targets]
+    print("+", *command[:5], f"({len(targets)} targets)", flush=True)
+    started = time.monotonic()
+    process = subprocess.Popen(command, cwd=SOURCE)
+    try:
+        status = process.wait(None if minutes is None else minutes * 60)
+    except subprocess.TimeoutExpired:
+        process.send_signal(signal.SIGINT)
+        try:
+            process.wait(STOP_GRACE_SECONDS)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        print(f"stopped after {minutes} minutes", flush=True)
+        return False
+    finally:
+        print(f"built for {(time.monotonic() - started) / 60:.1f} minutes", flush=True)
+        subprocess.run(["ccache", "--show-stats", "--verbose"], check=False)
+    if status != 0:
+        sys.exit(status)
+    return True
+
+
+def compile_shard(options):
+    if not build(objects_of(options.shard, options.shards), options.minutes):
+        print("::warning::the shard ran out of time; the link job compiles what is left")
+
+
+def link(_):
+    build([TARGET])
+
+
+def pack(options):
+    listed = run(
+        "buildtools/linux64/gn", "desc", BUILD, f"//chrome:{TARGET}", "runtime_deps",
+        stdout=subprocess.PIPE, text=True,
+    ).stdout.splitlines()
+    root = SOURCE / BUILD
+    tree = WORK / "package" / "rikka-chromium"
+    for entry in sorted(set(listed)):
+        origin = (root / entry).resolve()
+        if not origin.is_relative_to(root) or not origin.exists():
+            continue
+        destination = tree / origin.relative_to(root)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if origin.is_dir():
+            shutil.copytree(origin, destination, dirs_exist_ok=True)
+        else:
+            shutil.copy2(origin, destination)
+    for path in sorted(tree.rglob("*")):
+        if path.is_file() and path.open("rb").read(4) == b"\x7fELF":
+            run("third_party/llvm-build/Release+Asserts/bin/llvm-strip", "--strip-unneeded", path)
+    run(
+        "tar", "--create", "--sort=name", "--owner=0", "--group=0", "--numeric-owner", "--mtime=@0",
+        "--use-compress-program=zstd -T0 -19", "--file", options.archive, tree.name, cwd=tree.parent,
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+
+    def command(name, action):
+        added = commands.add_parser(name)
+        added.set_defaults(action=action)
+        return added
+
+    command("fetch", fetch)
+    command("configure", configure)
+    command("pack-source", pack_source).add_argument("archive", type=Path)
+    command("unpack-source", unpack_source).add_argument("archive", type=Path)
+    shard = command("compile", compile_shard)
+    shard.add_argument("--shard", type=int, required=True)
+    shard.add_argument("--shards", type=int, required=True)
+    shard.add_argument("--minutes", type=int, required=True)
+    command("link", link)
+    command("pack", pack).add_argument("archive", type=Path)
+
+    options = parser.parse_args()
+    options.action(options)
+
+
+if __name__ == "__main__":
+    main()

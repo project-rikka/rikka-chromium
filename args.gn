@@ -1,0 +1,28 @@
+target_os = "linux"
+target_cpu = "x64"
+
+is_official_build = true
+is_debug = false
+is_component_build = false
+chrome_pgo_phase = 2
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+
+# CFI only exists together with ThinLTO, whose link does not fit a hosted runner's memory and time.
+is_cfi = false
+use_thin_lto = false
+
+# ccache cannot cache compiles that read module files or run the Chromium style plugin.
+cc_wrapper = "ccache"
+use_clang_modules = false
+clang_use_chrome_plugins = false
+
+proprietary_codecs = true
+ffmpeg_branding = "Chrome"
+enable_widevine = true
+
+# VA-API defaults to on only while the X11 or Wayland platform is built.
+use_vaapi = true
+
+disable_fieldtrial_testing_config = true

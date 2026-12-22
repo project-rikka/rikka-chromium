@@ -1,0 +1,22 @@
+name: runner
+description: Frees the runner's disk and installs what a Chromium build needs from the system.
+
+runs:
+  using: composite
+  steps:
+    - name: Free disk space
+      shell: bash
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/lib/android /usr/local/.ghcup /opt/ghc \
+          /opt/hostedtoolcache /usr/local/share/powershell /usr/share/miniconda /opt/microsoft /opt/google
+        df -h / /mnt || true
+        nproc
+        free -h
+
+    - name: Install ccache
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -qq -y --no-install-recommends ccache zstd
+        sudo cp ccache.conf /etc/ccache.conf
+        ccache --version | head -1
