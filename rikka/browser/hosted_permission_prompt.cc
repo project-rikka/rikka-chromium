@@ -10,6 +10,7 @@
 #include "components/permissions/permission_request.h"
 #include "components/permissions/permission_uma_constants.h"
 #include "components/permissions/request_type.h"
+#include "components/permissions/resolvers/permission_prompt_options.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -39,7 +40,7 @@ HostedPermissionPrompt::~HostedPermissionPrompt() = default;
 
 void HostedPermissionPrompt::OnAnswer(const engine::Answer& answer) {
   // A site that wants the exact position gets it with the person's consent.
-  permissions::PromptOptions options = std::monostate();
+  PromptOptions options = std::monostate();
   if (delegate_->GetGeolocationPromptType()) {
     options = GeolocationPromptOptions{.selected_accuracy =
                                            delegate_->GetInitialGeolocationAccuracySelection()};

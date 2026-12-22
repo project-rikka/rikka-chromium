@@ -85,10 +85,12 @@ message CommandTab {
     COMMAND_PLAY = 9;
     COMMAND_PAUSE = 10;
     COMMAND_STOP_CAPTURE = 11;
-    // Opens Chromium's DevTools in a window of their own.
-    COMMAND_INSPECT = 12;
     // Forgets every entry of the history but the present one.
-    COMMAND_CLEAR_HISTORY = 13;
+    COMMAND_CLEAR_HISTORY = 12;
+    // The DevTools dock to the page unless the person gave them a window.
+    COMMAND_TOGGLE_DEVTOOLS = 13;
+    COMMAND_SHOW_CONSOLE = 14;
+    COMMAND_PICK_ELEMENT = 15;
 
     COMMAND_UNDO = 20;
     COMMAND_REDO = 21;
@@ -296,9 +298,10 @@ message KeyUnhandled {
   uint32 serial = 1;
 }
 
-// The window's side panel, which an extension fills. Closing the view closes the panel.
+// A panel beside the pages of a window, which an extension fills. Closing the view closes the panel.
 message SidePanelOpened {
-  int32 window = 1;
+  // The window's active tab.
+  int32 tab = 1;
   uint32 view = 2;
   string extension = 3;
 }

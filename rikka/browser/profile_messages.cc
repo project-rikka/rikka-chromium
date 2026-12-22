@@ -4,11 +4,10 @@
 #include <optional>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "base/json/json_reader.h"
 #include "base/logging.h"
-#include "base/memory/raw_ref.h"
+#include "base/scoped_observation.h"
 #include "base/time/time.h"
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
@@ -37,14 +36,10 @@ namespace {
 
 using Remover = content::BrowsingDataRemover;
 
-// The profiles whose pages the host shows: the one of the folder and, once a window needed it, its incognito one.
-std::vector<Profile*> OpenProfiles() {
+// The profile of the folder, or the incognito one beside it, which is null unless a window needs it.
+Profile* ProfileOf(bool incognito) {
   Profile* profile = ProfileManager::GetLastUsedProfile();
-  std::vector<Profile*> profiles = {profile};
-  if (Profile* incognito = profile->GetPrimaryOTRProfile(/*create_if_needed=*/false)) {
-    profiles.push_back(incognito);
-  }
-  return profiles;
+  return incognito ? profile->GetPrimaryOTRProfile(/*create_if_needed=*/false) : profile;
 }
 
 void SetPreference(const engine::SetPreference& request) {
@@ -104,24 +99,30 @@ void SetPermission(const engine::SetPermission& request) {
     LOG(ERROR) << "unknown permission " << request.name();
     return;
   }
-  const ContentSetting setting = ToSetting(request.permission());
-  for (Profile* profile : OpenProfiles()) {
-    HostContentSettingsMap* settings = HostContentSettingsMapFactory::GetForProfile(profile);
-    if (!request.origin().empty()) {
-      const GURL site(request.origin());
-      settings->SetContentSettingDefaultScope(site, site, info->type(), setting);
-    } else if (!profile->IsOffTheRecord()) {
-      settings->SetDefaultContentSetting(info->type(), setting);
-    }
+  Profile* profile = ProfileOf(request.incognito());
+  if (!profile) {
+    return;
   }
+  const ContentSetting setting = ToSetting(request.permission());
+  HostContentSettingsMap* settings = HostContentSettingsMapFactory::GetForProfile(profile);
+  if (request.origin().empty()) {
+    settings->SetDefaultContentSetting(info->type(), setting);
+    return;
+  }
+  const GURL site(request.origin());
+  settings->SetContentSettingDefaultScope(site, site, info->type(), setting);
 }
 
 void ListPermissions(const engine::ListPermissions& request) {
   engine::FromEngine message;
   engine::Permissions* permissions = message.mutable_permissions();
   permissions->set_request(request.request());
-  HostContentSettingsMap* settings =
-      HostContentSettingsMapFactory::GetForProfile(ProfileManager::GetLastUsedProfile());
+  Profile* profile = ProfileOf(request.incognito());
+  if (!profile) {
+    HostConnection::Get().Send(message);
+    return;
+  }
+  HostContentSettingsMap* settings = HostContentSettingsMapFactory::GetForProfile(profile);
   for (const content_settings::WebsiteSettingsInfo* info :
        *content_settings::WebsiteSettingsRegistry::GetInstance()) {
     if (!permissions::IsRequestablePermissionType(info->type()) ||
@@ -148,27 +149,27 @@ void ListPermissions(const engine::ListPermissions& request) {
 class Clearing : public Remover::Observer {
  public:
   static void Start(const engine::ClearData& request) {
-    auto* clearing = new Clearing(request.request(), OpenProfiles());
-    clearing->Run(request);
+    if (Profile* profile = ProfileOf(request.incognito())) {
+      (new Clearing(request.request(), *profile->GetBrowsingDataRemover()))->Run(request);
+    } else {
+      SendCleared(request.request());
+    }
   }
 
   // content::BrowsingDataRemover::Observer:
   void OnBrowsingDataRemoverDone(uint64_t failed_data_types) override {
-    if (--waiting_ > 0) {
-      return;
-    }
-    for (Profile* profile : profiles_) {
-      profile->GetBrowsingDataRemover()->RemoveObserver(this);
-    }
-    engine::FromEngine message;
-    message.mutable_data_cleared()->set_request(request_);
-    HostConnection::Get().Send(message);
+    SendCleared(request_);
     delete this;
   }
 
  private:
-  Clearing(uint32_t request, std::vector<Profile*> profiles)
-      : request_(request), profiles_(std::move(profiles)), waiting_(profiles_.size()) {}
+  Clearing(uint32_t request, Remover& remover) : request_(request) { remover_.Observe(&remover); }
+
+  static void SendCleared(uint32_t request) {
+    engine::FromEngine message;
+    message.mutable_data_cleared()->set_request(request);
+    HostConnection::Get().Send(message);
+  }
 
   static uint64_t Kinds(const engine::ClearData& request) {
     uint64_t kinds = 0;
@@ -210,22 +211,18 @@ class Clearing : public Remover::Observer {
     const base::Time from = base::Time::FromMillisecondsSinceUnixEpoch(request.from());
     const base::Time to = base::Time::FromMillisecondsSinceUnixEpoch(request.to());
     const uint64_t kinds = Kinds(request);
-    for (Profile* profile : profiles_) {
-      Remover* remover = profile->GetBrowsingDataRemover();
-      remover->AddObserver(this);
-      if (request.site().empty()) {
-        remover->RemoveAndReply(from, to, kinds, Remover::ORIGIN_TYPE_UNPROTECTED_WEB, this);
-      } else {
-        remover->RemoveWithFilterAndReply(
-            from, to, kinds & chrome_browsing_data_remover::FILTERABLE_DATA_TYPES,
-            Remover::ORIGIN_TYPE_UNPROTECTED_WEB, Filter(request.site()), this);
-      }
+    Remover& remover = *remover_.GetSource();
+    if (request.site().empty()) {
+      remover.RemoveAndReply(from, to, kinds, Remover::ORIGIN_TYPE_UNPROTECTED_WEB, this);
+    } else {
+      remover.RemoveWithFilterAndReply(
+          from, to, kinds & chrome_browsing_data_remover::FILTERABLE_DATA_TYPES,
+          Remover::ORIGIN_TYPE_UNPROTECTED_WEB, Filter(request.site()), this);
     }
   }
 
   const uint32_t request_;
-  const std::vector<Profile*> profiles_;
-  size_t waiting_;
+  base::ScopedObservation<Remover, Remover::Observer> remover_{this};
 };
 
 }  // namespace
@@ -248,14 +245,14 @@ void HandleProfileMessage(const engine::ToEngine& message) {
       Downloads::Start(message.start_download());
       break;
     case engine::ToEngine::kCommandDownload:
-      for (Profile* profile : OpenProfiles()) {
-        ProfileService::Ensure(*profile).downloads().Command(message.command_download());
+      for (bool incognito : {false, true}) {
+        if (Profile* profile = ProfileOf(incognito)) {
+          ProfileService::Ensure(*profile).downloads().Command(message.command_download());
+        }
       }
       break;
     case engine::ToEngine::kCommandExtension:
-      ProfileService::Ensure(*ProfileManager::GetLastUsedProfile())
-          .extensions()
-          ->Command(message.command_extension());
+      ProfileService::Ensure(*ProfileOf(/*incognito=*/false)).extensions()->Command(message.command_extension());
       break;
     default:
       break;

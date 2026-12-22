@@ -90,7 +90,7 @@ HostedWindow* HostedWindow::Open(uint32_t key, bool incognito) {
   }
   base::AutoReset<uint32_t> named(&g_key, key);
   BrowserWindowInterface* browser =
-      CreateBrowserWindow(BrowserWindowCreateParams(*profile, /*from_user_gesture=*/true));
+      ::CreateBrowserWindow(BrowserWindowCreateParams(*profile, /*from_user_gesture=*/true));
   if (!browser) {
     LOG(ERROR) << "failed to open a window";
     return nullptr;
@@ -102,7 +102,12 @@ HostedWindow* HostedWindow::Open(uint32_t key, bool incognito) {
 HostedWindow* HostedWindow::Find(int32_t id) {
   BrowserWindowInterface* browser =
       BrowserWindowInterface::FromSessionID(SessionID::FromSerializedValue(id));
-  return browser ? static_cast<HostedWindow*>(BrowserWindow::FromBrowser(browser)) : nullptr;
+  return browser ? &Of(*browser) : nullptr;
+}
+
+HostedWindow& HostedWindow::Of(BrowserWindowInterface& browser) {
+  // Every window of this process is one, see InstallHooks().
+  return *static_cast<HostedWindow*>(BrowserWindow::FromBrowser(&browser));
 }
 
 HostedWindow::HostedWindow(BrowserWindowInterface& browser)
@@ -110,7 +115,8 @@ HostedWindow::HostedWindow(BrowserWindowInterface& browser)
       key_(std::exchange(g_key, 0)),
       location_bar_(std::make_unique<HostedLocationBar>(browser)),
       side_panel_(std::make_unique<HostedSidePanel>(browser)),
-      extensions_(std::make_unique<HostedExtensions>(browser)) {
+      extensions_(std::make_unique<HostedExtensions>(browser)),
+      devtools_(std::make_unique<HostedDevtools>(browser)) {
   if (key_) {
     NamedWindows()[key_] = this;
   }
@@ -137,6 +143,7 @@ HostedWindow::~HostedWindow() {
   dialog_observers_.Notify(&web_modal::ModalDialogHostObserver::OnHostDestroying);
   browser_->GetFeatures().TearDownPreBrowserWindowDestruction();
   browser_->GetTabStripModel()->RemoveObserver(this);
+  devtools_.reset();
   extensions_.reset();
   side_panel_.reset();
   pages_.clear();

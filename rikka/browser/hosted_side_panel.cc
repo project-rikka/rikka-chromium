@@ -9,6 +9,8 @@
 #include "chrome/browser/ui/side_panel/side_panel_entry_waiter.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/side_panel/side_panel_registry.h"
+#include "components/sessions/content/session_tab_helper.h"
+#include "components/sessions/core/session_id.h"
 #include "components/tabs/public/tab_interface.h"
 #include "rikka/channel/host_connection.h"
 #include "rikka/protocol/engine.pb.h"
@@ -94,7 +96,9 @@ void HostedSidePanel::PopulateSidePanel(bool suppress_animations,
 
   engine::FromEngine message;
   engine::SidePanelOpened* opened = message.mutable_side_panel_opened();
-  opened->set_window(browser()->GetSessionID().id());
+  opened->set_tab(sessions::SessionTabHelper::IdForTab(
+                      browser()->GetActiveTabInterface()->GetContents())
+                      .id());
   opened->set_view(
       static_cast<uint32_t>(widget_->GetNativeWindow()->GetHost()->GetAcceleratedWidget()));
   opened->set_extension(entry->key().extension_id().value_or(std::string()));

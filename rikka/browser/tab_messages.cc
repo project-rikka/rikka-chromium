@@ -89,7 +89,11 @@ void MoveTab(TabPage& page, const engine::MoveTab& request) {
 }
 
 void Navigate(content::WebContents& contents, const engine::Navigate& request) {
+  content::NavigationController& controller = contents.GetController();
   content::NavigationController::LoadURLParams load(ToUrl(request.url()));
+  // The empty page that a tab opens with leaves no trace in its history.
+  load.should_replace_current_entry =
+      controller.GetEntryCount() == 1 && contents.GetLastCommittedURL().IsAboutBlank();
   load.transition_type =
       request.link() ? ui::PAGE_TRANSITION_LINK
                      : ui::PageTransitionFromInt(ui::PAGE_TRANSITION_TYPED |
@@ -101,7 +105,7 @@ void Navigate(content::WebContents& contents, const engine::Navigate& request) {
   for (const engine::Navigate::Header& header : request.headers()) {
     base::StrAppend(&load.extra_headers, {header.name(), ": ", header.value(), "\r\n"});
   }
-  contents.GetController().LoadURLWithParams(load);
+  controller.LoadURLWithParams(load);
 }
 
 void Find(content::WebContents& contents, const engine::Find& request) {
@@ -124,8 +128,14 @@ void StopCapture(content::WebContents& contents) {
       Indicator::kUserMedia | Indicator::kDisplayMedia | Indicator::kAllScreensMedia);
 }
 
-void Command(content::WebContents& contents, engine::CommandTab::Command command) {
+void ToggleDevtools(TabPage& page, const DevToolsToggleAction& action) {
+  page.Activate();
+  DevToolsWindow::ToggleDevToolsWindow(&page.window(), action);
+}
+
+void Command(TabPage& page, engine::CommandTab::Command command) {
   using Tab = engine::CommandTab;
+  content::WebContents& contents = page.contents();
   content::NavigationController& controller = contents.GetController();
   switch (command) {
     case Tab::COMMAND_BACK:
@@ -165,8 +175,14 @@ void Command(content::WebContents& contents, engine::CommandTab::Command command
     case Tab::COMMAND_STOP_CAPTURE:
       StopCapture(contents);
       break;
-    case Tab::COMMAND_INSPECT:
-      DevToolsWindow::OpenDevToolsWindow(&contents, DevToolsOpenedByAction::kToggleShortcut);
+    case Tab::COMMAND_TOGGLE_DEVTOOLS:
+      ToggleDevtools(page, DevToolsToggleAction::Toggle());
+      break;
+    case Tab::COMMAND_SHOW_CONSOLE:
+      ToggleDevtools(page, DevToolsToggleAction::ShowConsolePanel());
+      break;
+    case Tab::COMMAND_PICK_ELEMENT:
+      ToggleDevtools(page, DevToolsToggleAction::Inspect());
       break;
     case Tab::COMMAND_CLEAR_HISTORY:
       if (controller.CanPruneAllButLastCommitted()) {
@@ -268,9 +284,10 @@ void HandleTabMessage(const engine::ToEngine& message) {
       With(message.save_tab().tab(), [](TabPage& page) { page.Save(); });
       break;
     case engine::ToEngine::kClickExtension:
-      if (HostedWindow* window = HostedWindow::Find(message.click_extension().window())) {
-        window->extensions().Click(message.click_extension().extension());
-      }
+      With(message.click_extension().tab(), [&](TabPage& page) {
+        page.Activate();
+        HostedWindow::Of(page.window()).extensions().Click(message.click_extension().extension());
+      });
       break;
     default:
       break;

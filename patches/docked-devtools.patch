@@ -1,0 +1,24 @@
+diff --git a/chrome/browser/devtools/devtools_ui_controller.h b/chrome/browser/devtools/devtools_ui_controller.h
+index aecb3609b..90ab1bebc 100644
+--- a/chrome/browser/devtools/devtools_ui_controller.h
++++ b/chrome/browser/devtools/devtools_ui_controller.h
+@@ -32,7 +32,7 @@ class DevtoolsUIController {
+       BrowserWindowInterface* browser,
+       const std::vector<raw_ptr<ContentsContainerView, DanglingUntriaged>>&
+           contents_container_views);
+-  ~DevtoolsUIController();
++  virtual ~DevtoolsUIController();
+ 
+   DevtoolsUIController(const DevtoolsUIController&) = delete;
+   DevtoolsUIController& operator=(const DevtoolsUIController&) = delete;
+@@ -41,8 +41,8 @@ class DevtoolsUIController {
+ 
+   void TearDown();
+ 
+-  bool UpdateDevtools(content::WebContents* web_contents,
+-                      bool update_devtools_web_contents = true);
++  virtual bool UpdateDevtools(content::WebContents* web_contents,
++                              bool update_devtools_web_contents = true);
+ 
+   // Returns true if the browser window can dock a DevTools panel.
+   bool CanDockDevtools() const;

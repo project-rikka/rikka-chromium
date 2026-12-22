@@ -1,6 +1,7 @@
 #include "rikka/browser/devtools_relay.h"
 
 #include "base/containers/span.h"
+#include "base/task/single_thread_task_runner.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "rikka/channel/host_connection.h"
 #include "rikka/protocol/engine.pb.h"

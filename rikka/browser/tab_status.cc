@@ -284,7 +284,8 @@ void TabStatus::DidToggleFullscreenModeForTab(bool entered_fullscreen, bool will
 }
 
 void TabStatus::DidUpdateFaviconURL(content::RenderFrameHost* frame,
-                                    const std::vector<blink::mojom::FaviconURLPtr>& candidates) {
+                                    const std::vector<blink::mojom::FaviconURLPtr>& candidates,
+                                    blink::mojom::FaviconUpdateReason reason) {
   SendState();
 }
 

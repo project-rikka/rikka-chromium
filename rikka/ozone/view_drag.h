@@ -9,6 +9,7 @@
 #include "base/memory/weak_ptr.h"
 #include "rikka/channel/packet.h"
 #include "rikka/protocol/engine.pb.h"
+#include "ui/base/cursor/cursor.h"
 #include "ui/platform_window/wm/wm_drag_handler.h"
 
 namespace rikka {
@@ -16,12 +17,12 @@ namespace rikka {
 class View;
 
 // Drags that begin in a view, and those that come over it.
-class ViewDrag : public ui::WmDragHandler {
+class ViewDrag final : public ui::WmDragHandler {
  public:
   explicit ViewDrag(View& view);
   ViewDrag(const ViewDrag&) = delete;
   ViewDrag& operator=(const ViewDrag&) = delete;
-  ~ViewDrag() override;
+  ~ViewDrag();
 
   void Handle(const engine::ToEngine& message, Packet& packet);
 

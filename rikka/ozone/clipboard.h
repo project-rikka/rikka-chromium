@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "base/functional/callback.h"
 #include "rikka/channel/packet.h"
 #include "rikka/protocol/engine.pb.h"
 #include "ui/ozone/public/platform_clipboard.h"

@@ -20,6 +20,7 @@
 #include "extensions/common/extension.h"
 #include "extensions/common/extension_set.h"
 #include "extensions/common/icons/extension_icon_set.h"
+#include "extensions/common/manifest_handlers/description_info.h"
 #include "extensions/common/manifest_handlers/icons_handler.h"
 #include "extensions/common/manifest_handlers/options_page_info.h"
 #include "extensions/common/manifest_handlers/manifest_url_handlers.h"
@@ -27,6 +28,7 @@
 #include "rikka/channel/host_connection.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/image/image.h"
+#include "ui/gfx/image/image_skia.h"
 
 namespace rikka {
 
@@ -109,7 +111,7 @@ void ExtensionList::Send() {
     sent->set_extension(extension->id());
     sent->set_name(extension->name());
     sent->set_version(extension->GetVersionForDisplay());
-    sent->set_description(extension->description());
+    sent->set_description(extensions::DescriptionInfo::GetDescription(*extension));
     sent->set_enabled(registry.enabled_extensions().Contains(extension->id()));
     sent->set_required(policy && !policy->UserMayModifySettings(extension.get(), nullptr));
     sent->set_allowed_incognito(extensions::util::IsIncognitoEnabled(extension->id(), &*profile_));

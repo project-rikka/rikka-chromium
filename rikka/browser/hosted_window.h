@@ -15,6 +15,7 @@
 #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "components/web_modal/web_contents_modal_dialog_host.h"
+#include "rikka/browser/hosted_devtools.h"
 #include "rikka/browser/hosted_extensions.h"
 #include "rikka/browser/hosted_location_bar.h"
 #include "rikka/browser/hosted_side_panel.h"
@@ -34,6 +35,7 @@ class HostedWindow : public BrowserWindow,
   // The window that the host names so, which opens unless it is open. Null when it cannot open.
   static HostedWindow* Open(uint32_t key, bool incognito);
   static HostedWindow* Find(int32_t id);
+  static HostedWindow& Of(BrowserWindowInterface& browser);
 
   // Names the host's request that the tabs opened in its scope answer.
   class ScopedRequest {
@@ -222,6 +224,7 @@ class HostedWindow : public BrowserWindow,
   std::unique_ptr<HostedLocationBar> location_bar_;
   std::unique_ptr<HostedSidePanel> side_panel_;
   std::unique_ptr<HostedExtensions> extensions_;
+  std::unique_ptr<HostedDevtools> devtools_;
   std::map<tabs::TabInterface*, std::unique_ptr<TabPage>> pages_;
   bool visible_ = false;
   base::ObserverList<web_modal::ModalDialogHostObserver> dialog_observers_;

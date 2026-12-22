@@ -138,6 +138,8 @@ void Downloads::OnDownloadUpdated(download::DownloadItem* item) {
   changed->set_total(static_cast<uint64_t>(item->GetTotalBytes()));
   changed->set_can_resume(item->CanResume());
   changed->set_dangerous(item->IsDangerous() || item->IsInsecure());
+  changed->set_incognito(
+      content::DownloadItemUtils::GetBrowserContext(item)->IsOffTheRecord());
   HostConnection::Get().Send(message);
 }
 

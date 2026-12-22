@@ -16,6 +16,7 @@
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
+#include "rikka/browser/page_view.h"
 #include "rikka/browser/saved_tab.h"
 #include "rikka/browser/tab_status.h"
 #include "rikka/channel/host_connection.h"
@@ -23,7 +24,6 @@
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/gfx/geometry/rect.h"
-#include "ui/views/controls/webview/webview.h"
 #include "ui/views/widget/widget_delegate.h"
 
 namespace rikka {
@@ -44,14 +44,15 @@ TabPage::TabPage(BrowserWindowInterface& window, tabs::TabInterface& tab)
     : window_(&window),
       tab_(tab),
       id_(sessions::SessionTabHelper::IdForTab(tab.GetContents()).id()) {
-  auto web_view = std::make_unique<views::WebView>(tab.GetContents()->GetBrowserContext());
-  web_view_ = web_view.get();
+  auto page_view = std::make_unique<PageView>(tab.GetContents()->GetBrowserContext());
+  page_view_ = page_view.get();
 
   delegate_ = std::make_unique<views::WidgetDelegate>();
   delegate_->SetCanResize(true);
   delegate_->SetCanFullscreen(true);
   delegate_->SetCanActivate(true);
-  delegate_->SetContentsView(std::move(web_view));
+  delegate_->SetInitiallyFocusedView(&page_view->page());
+  delegate_->SetContentsView(std::move(page_view));
 
   views::Widget::InitParams params(views::Widget::InitParams::CLIENT_OWNS_WIDGET,
                                    views::Widget::InitParams::TYPE_WINDOW_FRAMELESS);
@@ -64,8 +65,7 @@ TabPage::TabPage(BrowserWindowInterface& window, tabs::TabInterface& tab)
       base::BindOnce(&TabPage::OnCloseRequested, base::Unretained(this)));
 
   Pages()[id_] = this;
-  web_view_->SetWebContents(tab.GetContents());
-  widget_->ShowInactive();
+  page_view_->SetPage(tab.GetContents());
 }
 
 TabPage::~TabPage() {
@@ -75,8 +75,8 @@ TabPage::~TabPage() {
   message.mutable_tab_closed()->set_tab(id_);
   HostConnection::Get().Send(message);
   extension_keys_.reset();
-  web_view_->SetWebContents(nullptr);
-  web_view_ = nullptr;
+  page_view_->SetPage(nullptr);
+  page_view_ = nullptr;
   widget_.reset();
 }
 
@@ -130,7 +130,7 @@ void TabPage::Save() const {
 }
 
 void TabPage::UpdateContents() {
-  web_view_->SetWebContents(tab_->GetContents());
+  page_view_->SetPage(tab_->GetContents());
   status_ = std::make_unique<TabStatus>(id_, contents());
 }
 
@@ -160,6 +160,7 @@ void TabPage::Announce(int index, bool active, uint32_t request) {
   opened->set_target(content::DevToolsAgentHost::GetOrCreateFor(&contents())->GetId());
   opened->set_active(active);
   HostConnection::Get().Send(message);
+  widget_->ShowInactive();
   EnterWindow(*window_);
   status_ = std::make_unique<TabStatus>(id_, contents());
 }

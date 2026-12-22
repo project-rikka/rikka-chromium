@@ -18,7 +18,6 @@ class TabInterface;
 
 namespace views {
 class FocusManager;
-class WebView;
 class WidgetDelegate;
 }  // namespace views
 
@@ -27,6 +26,7 @@ class ExtensionKeybindingRegistryViews;
 
 namespace rikka {
 
+class PageView;
 class TabStatus;
 
 // Shows the page of one tab in a view of its own, which lasts as long as the tab.
@@ -46,7 +46,7 @@ class TabPage {
   BrowserWindowInterface& window() const { return *window_; }
   content::WebContents& contents() const;
   views::Widget& widget() const { return *widget_; }
-  views::WebView& web_view() const { return *web_view_; }
+  PageView& page_view() const { return *page_view_; }
   TabStatus& status() const { return *status_; }
 
   // Whether the host decides about the pages that the tab goes to.
@@ -77,7 +77,7 @@ class TabPage {
   bool asks_navigation_ = false;
   std::unique_ptr<views::WidgetDelegate> delegate_;
   std::unique_ptr<views::Widget> widget_;
-  raw_ptr<views::WebView> web_view_ = nullptr;
+  raw_ptr<PageView> page_view_ = nullptr;
   std::unique_ptr<ExtensionKeybindingRegistryViews> extension_keys_;
   std::unique_ptr<TabStatus> status_;
 };

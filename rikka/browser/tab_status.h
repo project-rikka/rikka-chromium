@@ -55,7 +55,8 @@ class TabStatus : public content::WebContentsObserver,
   void DidUpdateAudioMutingState(bool muted) override;
   void DidToggleFullscreenModeForTab(bool entered_fullscreen, bool will_cause_resize) override;
   void DidUpdateFaviconURL(content::RenderFrameHost* frame,
-                           const std::vector<blink::mojom::FaviconURLPtr>& candidates) override;
+                           const std::vector<blink::mojom::FaviconURLPtr>& candidates,
+                           blink::mojom::FaviconUpdateReason reason) override;
   void MediaSessionCreated(content::MediaSession* session) override;
 
   // find_in_page::FindResultObserver:

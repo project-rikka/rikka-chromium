@@ -29,11 +29,14 @@ message SetPermission {
   string origin = 2;
   // Unspecified forgets what the site was given.
   Permission permission = 3;
+  // For the incognito windows, until the last one closes. Needs an origin.
+  bool incognito = 4;
 }
 
 // Answered by Permissions.
 message ListPermissions {
   uint32 request = 1;
+  bool incognito = 2;
 }
 
 // Answered by DataCleared.
@@ -50,6 +53,8 @@ message ClearData {
   bool history = 8;
   bool permissions = 9;
   bool form_data = 10;
+  // What the incognito windows stored, and nothing else.
+  bool incognito = 11;
 }
 
 message StartDownload {
@@ -85,9 +90,9 @@ message CommandExtension {
   Command command = 2;
 }
 
-// Presses the extension's button for the active tab of the window.
+// Presses the extension's button for the tab.
 message ClickExtension {
-  int32 window = 1;
+  int32 tab = 1;
   string extension = 2;
 }
 
@@ -130,6 +135,7 @@ message DownloadChanged {
   bool can_resume = 9;
   // Held back until the host keeps it.
   bool dangerous = 10;
+  bool incognito = 11;
 }
 
 message DownloadRemoved {
@@ -164,8 +170,8 @@ message ExtensionAction {
   bytes icon = 4;
 }
 
-// The buttons of extensions as they are for the active tab of the window, whenever they change.
+// The buttons of extensions as they are for the tab, which is the active one of its window, whenever they change.
 message ExtensionActions {
-  int32 window = 1;
+  int32 tab = 1;
   repeated ExtensionAction actions = 2;
 }

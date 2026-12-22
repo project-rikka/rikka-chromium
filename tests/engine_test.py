@@ -297,7 +297,8 @@ class Host:
 
     def evaluate(self, tab, expression):
         session = self.devtools("Target.attachToTarget", targetId=self.targets[tab], flatten=True)["sessionId"]
-        self.devtools("Runtime.evaluate", session, expression=expression, userGesture=True)
+        evaluated = self.devtools("Runtime.evaluate", session, expression=expression, userGesture=True)
+        return evaluated["result"].get("value")
 
 
 def read(descriptor):
@@ -361,9 +362,8 @@ class EngineTest(unittest.TestCase):
         action = host.wait("button", lambda: next(
             (action for message in host.messages for action in message.extension_actions.actions), None))
         self.assertEqual((action.title, action.enabled), ("Press me", True))
-        window = host.message("window_opened").window
         host.messages.clear()
-        host.send(click_extension={"window": window, "extension": extension})
+        host.send(click_extension={"tab": tab, "extension": extension})
         popup = host.message("view_opened")
         self.assertEqual(popup.parent, host.views[tab])
 
@@ -403,6 +403,28 @@ class EngineTest(unittest.TestCase):
         host.send(set_permission={"name": "geolocation", "origin": self.origin, "permission": "PERMISSION_BLOCK"})
         host.ask(tab, "place")
         host.title(tab, "place: denied")
+
+    def test_incognito_keeps_its_permissions_apart(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/asking", window_key=2, incognito=True)
+        host.title(tab, "asking")
+        host.send(set_permission={
+            "name": "notifications", "origin": self.origin, "permission": "PERMISSION_ALLOW", "incognito": True})
+        for request, incognito in ((4, True), (5, False)):
+            host.messages.clear()
+            host.send(list_permissions={"request": request, "incognito": incognito})
+            kept = [(entry.name, entry.origin) for entry in host.message("permissions").entries]
+            self.assertEqual(("notifications", self.origin) in kept, incognito)
+
+    def test_devtools_dock_to_page(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/page")
+        host.wait("red page", lambda: host.color(tab) == RED)
+        self.assertEqual(host.evaluate(tab, "innerWidth"), WIDTH)
+        host.send(command_tab={"tab": tab, "command": "COMMAND_TOGGLE_DEVTOOLS"})
+        host.wait("narrower page", lambda: host.evaluate(tab, "innerWidth * innerHeight") < WIDTH * HEIGHT)
+        host.send(command_tab={"tab": tab, "command": "COMMAND_TOGGLE_DEVTOOLS"})
+        host.wait("whole page", lambda: host.evaluate(tab, "innerWidth * innerHeight") == WIDTH * HEIGHT)
 
     def test_host_answers_password(self):
         host = self.host

@@ -13,11 +13,13 @@
 #include "chrome/browser/ui/extensions/extension_action_view_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/extensions/extension_popup.h"
-#include "chrome/common/extensions/command.h"
+#include "components/sessions/content/session_tab_helper.h"
 #include "content/public/browser/web_contents.h"
 #include "extensions/browser/extension_host.h"
 #include "extensions/browser/extension_host_observer.h"
+#include "extensions/common/command.h"
 #include "rikka/browser/images.h"
+#include "rikka/browser/page_view.h"
 #include "rikka/browser/tab_page.h"
 #include "rikka/channel/host_connection.h"
 #include "rikka/protocol/engine.pb.h"
@@ -70,7 +72,7 @@ class ActionDelegate : public ExtensionActionDelegate, public extensions::Extens
       return;
     }
     popup_.Observe(host.get());
-    ExtensionPopup::ShowPopup(&*browser_, std::move(host), views::BubbleAnchor(&page->web_view()),
+    ExtensionPopup::ShowPopup(&*browser_, std::move(host), views::BubbleAnchor(&page->page_view()),
                               views::BubbleBorder::TOP_RIGHT, show_action, std::move(callback));
   }
 
@@ -150,7 +152,7 @@ void HostedExtensions::Send() {
   }
   engine::FromEngine message;
   engine::ExtensionActions* actions = message.mutable_extension_actions();
-  actions->set_window(browser_->GetSessionID().id());
+  actions->set_tab(sessions::SessionTabHelper::IdForTab(contents).id());
   for (const auto& [id, action] : actions_) {
     engine::ExtensionAction* sent = actions->add_actions();
     sent->set_extension(id);
