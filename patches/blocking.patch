@@ -55,3 +55,13 @@ index 52f120d73..a73f0c9b0 100644
    auto content_settings_delegate =
        std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
  #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+@@ -1510,6 +1513,9 @@ ChromeContentRendererClient::CreateSpeechRecognitionClient(
+ 
+ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
+     content::RenderFrame* render_frame) {
++  if (!rikka::PageFilterAgent::RunScripts(render_frame)) {
++    return;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   extensions::ExtensionsRendererClient::Get()->RunScriptsAtDocumentStart(
+       render_frame);

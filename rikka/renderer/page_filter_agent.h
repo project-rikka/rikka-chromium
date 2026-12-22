@@ -6,6 +6,7 @@
 
 #include "base/memory/weak_ptr.h"
 #include "content/public/renderer/render_frame_observer.h"
+#include "content/public/renderer/render_frame_observer_tracker.h"
 #include "mojo/public/cpp/bindings/associated_receiver.h"
 #include "mojo/public/cpp/bindings/pending_associated_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
@@ -15,10 +16,14 @@
 namespace rikka {
 
 // Changes the documents of a frame as filter lists want them, before their own scripts run.
-class PageFilterAgent : public content::RenderFrameObserver, public mojom::PageFilter {
+class PageFilterAgent : public content::RenderFrameObserver,
+                        public content::RenderFrameObserverTracker<PageFilterAgent>,
+                        public mojom::PageFilter {
  public:
   // Lasts as long as the frame.
   static void Create(content::RenderFrame* frame);
+  // Runs what the lists have for a document that just got its root. Returns whether the document is still there.
+  static bool RunScripts(content::RenderFrame* frame);
 
   PageFilterAgent(const PageFilterAgent&) = delete;
   PageFilterAgent& operator=(const PageFilterAgent&) = delete;

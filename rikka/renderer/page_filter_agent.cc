@@ -70,8 +70,27 @@ void PageFilterAgent::Create(content::RenderFrame* frame) {
   new PageFilterAgent(frame);
 }
 
+// static
+bool PageFilterAgent::RunScripts(content::RenderFrame* frame) {
+  PageFilterAgent* agent = Get(frame);
+  if (!agent || !agent->present_) {
+    return true;
+  }
+  const std::string script = std::exchange(agent->present_, std::nullopt)->script;
+  const base::WeakPtr<PageFilterAgent> document = agent->document_factory_.GetWeakPtr();
+  if (agent->generic_rules_) {
+    agent->WatchNames();
+  }
+  if (!script.empty()) {
+    frame->GetWebFrame()->ExecuteScript(
+        blink::WebScriptSource(blink::WebString::FromUtf8(script)));
+  }
+  return !!document;
+}
+
 PageFilterAgent::PageFilterAgent(content::RenderFrame* frame)
-    : content::RenderFrameObserver(frame) {
+    : content::RenderFrameObserver(frame),
+      content::RenderFrameObserverTracker<PageFilterAgent>(frame) {
   frame->GetAssociatedInterfaceRegistry()->AddInterface<mojom::PageFilter>(
       base::BindRepeating(&PageFilterAgent::Bind, base::Unretained(this)));
 }
@@ -97,22 +116,14 @@ void PageFilterAgent::DidCommitProvisionalLoad(ui::PageTransition transition) {
   document_factory_.InvalidateWeakPtrs();
   generic_rules_.reset();
   present_ = std::exchange(next_, std::nullopt);
+  if (present_ && present_->generic_rules) {
+    generic_rules_.Bind(std::move(present_->generic_rules));
+  }
 }
 
 void PageFilterAgent::DidCreateDocumentElement() {
-  std::optional<Changes> changes = std::exchange(present_, std::nullopt);
-  if (!changes) {
-    return;
-  }
-  InsertStyle(changes->style);
-  if (changes->generic_rules) {
-    generic_rules_.Bind(std::move(changes->generic_rules));
-    WatchNames();
-  }
-  if (!changes->script.empty()) {
-    // The script may take the frame away, and this with it.
-    render_frame()->GetWebFrame()->ExecuteScript(
-        blink::WebScriptSource(blink::WebString::FromUtf8(changes->script)));
+  if (present_) {
+    InsertStyle(present_->style);
   }
 }
 

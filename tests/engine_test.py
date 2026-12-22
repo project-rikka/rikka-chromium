@@ -67,6 +67,7 @@ ASKING_PAGE = """<!doctype html>
 
 ADVERTISED_PAGE = """<!doctype html>
 <title>page</title>
+<script>if (window.early) document.title += " early"</script>
 <script src="/ad.js"></script><script src="/metrics.js"></script>
 <div class="banner">a</div><div class="sponsored">b</div>
 <script>
@@ -296,9 +297,6 @@ class Host:
     def title(self, tab, title):
         self.wait(title, lambda: self.tabs[tab].title == title)
 
-    def title_starts(self, tab, start):
-        self.wait(start, lambda: self.tabs[tab].title.startswith(start) and not self.tabs[tab].loading)
-
     def click(self, tab, button="BUTTON_PRIMARY"):
         for kind in ("KIND_MOVE", "KIND_PRESS", "KIND_RELEASE"):
             self.send(pointer={
@@ -436,10 +434,11 @@ class EngineTest(unittest.TestCase):
 
     def test_filter_lists_block_replace_and_hide(self):
         host = self.host
-        lists = "/ad.js$script\n/metrics.js$script,redirect=mark.js\n127.0.0.1##.banner\n##.sponsored"
+        lists = "/ad.js$script\n/metrics.js$script,redirect=mark.js\n127.0.0.1##.banner\n##.sponsored\n127.0.0.1##+js(early.js)"
         resources = json.dumps([{
-            "name": "mark.js", "kind": {"mime": "application/javascript"},
-            "content": base64.b64encode(b"document.title += ' replaced'").decode()}])
+            "name": name, "kind": {"mime": "application/javascript"},
+            "content": base64.b64encode(script.encode()).decode(),
+        } for name, script in (("mark.js", "document.title += ' replaced'"), ("early.js", "window.early = true"))])
 
         def shows(expected):
             """Loads the page anew, and waits for what hides later elements, which comes after them."""
@@ -466,7 +465,7 @@ class EngineTest(unittest.TestCase):
         descriptors = [memory_file(text.encode()) for text in (lists, resources)]
         host.send(descriptors, set_filter_lists={"lists": [{"fd": 0}], "resources": 1})
         host.send(configure_blocking={"enabled": True})
-        wait_for("page replaced,none,none,none")
+        wait_for("page early replaced,none,none,none")
         host.wait("count", lambda: host.tabs[tab].blocked == 2)
         host.send(configure_blocking={"enabled": True, "allowed_sites": ["127.0.0.1"]})
         wait_for("page ad metrics,block,block,block")
