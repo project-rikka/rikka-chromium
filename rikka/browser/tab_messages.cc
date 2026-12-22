@@ -27,6 +27,7 @@
 #include "rikka/browser/page_scripts.h"
 #include "rikka/browser/saved_tab.h"
 #include "rikka/browser/tab_page.h"
+#include "rikka/browser/tab_status.h"
 #include "services/media_session/public/mojom/media_session.mojom.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "ui/base/page_transition_types.h"

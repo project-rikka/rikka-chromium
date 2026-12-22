@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/json/json_writer.h"
 #include "base/memory/ref_counted.h"
 #include "base/no_destructor.h"
@@ -29,7 +30,6 @@
 #include "v8/include/v8-json.h"
 #include "v8/include/v8-local-handle.h"
 #include "v8/include/v8-microtask-queue.h"
-#include "v8/include/v8-promise.h"
 #include "v8/include/v8-script.h"
 
 namespace rikka {

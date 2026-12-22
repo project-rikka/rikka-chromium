@@ -16,6 +16,7 @@
 #include "third_party/blink/public/web/web_document.h"
 #include "v8/include/v8-forward.h"
 #include "v8/include/v8-persistent-handle.h"
+#include "v8/include/v8-promise.h"
 
 namespace rikka {
 
