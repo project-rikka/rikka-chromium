@@ -1,0 +1,24 @@
+name: restore-cache
+description: Takes over the compiler cache that an earlier run left under a name.
+
+inputs:
+  name:
+    description: Name of the cache.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NAME: ccache-${{ inputs.name }}
+      run: |
+        run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=1" \
+          --jq '.artifacts[] | select(.expired | not) | .workflow_run.id')"
+        mkdir -p /home/runner/engine/ccache
+        if [[ -n "$run" ]]; then
+          gh run download "$run" --name "$NAME" --dir "$RUNNER_TEMP/previous"
+          tar --extract --file "$RUNNER_TEMP/previous/ccache.tar" --directory /home/runner/engine/ccache
+          rm -r "$RUNNER_TEMP/previous"
+        fi
+        ccache --zero-stats
