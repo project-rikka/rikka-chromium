@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+// A world is the page's own when its name is empty, and one that only shares the document with it otherwise.
+
+// What the host adds to the pages of a tab.
+message UserContent {
+  message Script {
+    string source = 1;
+    string world = 2;
+    // Runs once the document is parsed rather than before its own scripts.
+    bool at_end = 3;
+    bool top_frame_only = 4;
+  }
+  message Style {
+    string id = 1;
+    string source = 2;
+  }
+  // Scripts of the world reach it as rikka.messageHandlers.<name>.postMessage(), which gives a promise if it replies.
+  message Handler {
+    string name = 1;
+    string world = 2;
+    bool replies = 3;
+  }
+  repeated Script scripts = 1;
+  repeated Style styles = 2;
+  repeated Handler handlers = 3;
+}
+
+// Styles change in open pages, too; the rest waits for the next page, unless the tab had no content before.
+message SetUserContent {
+  int32 tab = 1;
+  UserContent content = 2;
+}
+
+// Runs a script in the page of the tab. Answered by Evaluated once a promise that it gives is settled.
+message Evaluate {
+  uint32 request = 1;
+  int32 tab = 2;
+  string world = 3;
+  string source = 4;
+}
+
+message AnswerScript {
+  uint32 message = 1;
+  bool failed = 2;
+  // An expression that gives what the page's promise settles with, or the reason why there is none.
+  string answer = 3;
+}
+
+// Engine to host.
+
+message ScriptMessage {
+  int32 tab = 1;
+  // Zero when nothing waits for an answer.
+  uint32 message = 2;
+  string handler = 3;
+  // JSON.
+  string body = 4;
+  // Of the frame that says it.
+  string url = 5;
+  bool top_frame = 6;
+}
+
+message Evaluated {
+  uint32 request = 1;
+  bool failed = 2;
+  // JSON, or the reason why there is none.
+  string result = 3;
+}

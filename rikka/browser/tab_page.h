@@ -27,6 +27,7 @@ class ExtensionKeybindingRegistryViews;
 namespace rikka {
 
 class PageRules;
+class PageScripts;
 class PageView;
 class TabStatus;
 
@@ -49,6 +50,7 @@ class TabPage {
   views::Widget& widget() const { return *widget_; }
   PageView& page_view() const { return *page_view_; }
   TabStatus& status() const { return *status_; }
+  PageScripts& scripts() const { return *scripts_; }
 
   // Whether the host decides about the pages that the tab goes to.
   bool asks_navigation() const { return asks_navigation_; }
@@ -82,6 +84,7 @@ class TabPage {
   std::unique_ptr<ExtensionKeybindingRegistryViews> extension_keys_;
   std::unique_ptr<TabStatus> status_;
   std::unique_ptr<PageRules> rules_;
+  std::unique_ptr<PageScripts> scripts_;
 };
 
 }  // namespace rikka

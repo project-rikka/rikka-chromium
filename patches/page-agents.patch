@@ -1,0 +1,53 @@
+diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
+index 00fb18e0d..be81b2469 100644
+--- a/chrome/renderer/BUILD.gn
++++ b/chrome/renderer/BUILD.gn
+@@ -127,6 +127,7 @@ static_library("renderer") {
+   ]
+ 
+   deps = [
++    "//rikka/renderer",
+     ":process_state",
+     "//base/allocator:buildflags",
+     "//build:chromeos_buildflags",
+diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
+index 52f120d73..a73f0c9b0 100644
+--- a/chrome/renderer/chrome_content_renderer_client.cc
++++ b/chrome/renderer/chrome_content_renderer_client.cc
+@@ -152,6 +152,7 @@
+ #include "net/base/net_errors.h"
+ #include "pdf/buildflags.h"
+ #include "printing/buildflags/buildflags.h"
++#include "rikka/renderer/page_agents.h"
+ #include "services/network/public/cpp/is_potentially_trustworthy.h"
+ #include "services/service_manager/public/cpp/interface_provider.h"
+ #include "services/tracing/public/cpp/stack_sampling/tracing_sampler_profiler.h"
+@@ -658,6 +659,8 @@ void ChromeContentRendererClient::RenderFrameCreated(
+ 
+   new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
+ 
++  rikka::CreatePageAgents(render_frame);
++
+   auto content_settings_delegate =
+       std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+@@ -1510,6 +1513,9 @@ ChromeContentRendererClient::CreateSpeechRecognitionClient(
+ 
+ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
+     content::RenderFrame* render_frame) {
++  if (!rikka::RunPageAgentsAtStart(render_frame)) {
++    return;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   extensions::ExtensionsRendererClient::Get()->RunScriptsAtDocumentStart(
+       render_frame);
+@@ -1519,6 +1525,9 @@ void ChromeContentRendererClient::RunScriptsAtDocumentStart(
+ 
+ void ChromeContentRendererClient::RunScriptsAtDocumentEnd(
+     content::RenderFrame* render_frame) {
++  if (!rikka::RunPageAgentsAtEnd(render_frame)) {
++    return;
++  }
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+   extensions::ExtensionsRendererClient::Get()->RunScriptsAtDocumentEnd(
+       render_frame);

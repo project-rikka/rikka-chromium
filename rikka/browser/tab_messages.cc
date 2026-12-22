@@ -24,6 +24,7 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/referrer.h"
 #include "rikka/browser/hosted_window.h"
+#include "rikka/browser/page_scripts.h"
 #include "rikka/browser/saved_tab.h"
 #include "rikka/browser/tab_page.h"
 #include "services/media_session/public/mojom/media_session.mojom.h"
@@ -286,6 +287,17 @@ void HandleTabMessage(const engine::ToEngine& message) {
       break;
     case engine::ToEngine::kSaveTab:
       With(message.save_tab().tab(), [](TabPage& page) { page.Save(); });
+      break;
+    case engine::ToEngine::kSetUserContent:
+      With(message.set_user_content().tab(), [&](TabPage& page) {
+        page.scripts().SetContent(message.set_user_content().content());
+      });
+      break;
+    case engine::ToEngine::kEvaluate:
+      PageScripts::Evaluate(message.evaluate());
+      break;
+    case engine::ToEngine::kAnswerScript:
+      PageScripts::Deliver(message.answer_script());
       break;
     case engine::ToEngine::kClickExtension:
       With(message.click_extension().tab(), [&](TabPage& page) {

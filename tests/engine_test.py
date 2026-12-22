@@ -78,7 +78,13 @@ ADVERTISED_PAGE = """<!doctype html>
 </script>
 """
 
+STRICT_PAGE = """<!doctype html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'">
+<title>strict</title>
+"""
+
 FILES = {
+    "/strict": ("text/html", STRICT_PAGE),
     "/asking": ("text/html", ASKING_PAGE),
     "/advertised": ("text/html", ADVERTISED_PAGE),
     "/ad.js": ("text/javascript", "document.title += ' ad'"),
@@ -581,6 +587,48 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(host.message("window_closed").window, window)
         host.click(first)
         host.wait("green page", lambda: host.color(first) == GREEN)
+
+    def script_message(self, handler):
+        return self.host.wait(handler, lambda: next(
+            (message.script_message for message in self.host.messages
+             if message.script_message.handler == handler), None))
+
+    def test_scripts_of_host_talk_with_it(self):
+        host = self.host
+        tab = host.open("")
+        host.send(set_user_content={"tab": tab, "content": {
+            "scripts": [
+                {"source": "window.early = document.title === ''; window.unseen = 1"},
+                {"world": "ours", "at_end": True, "source": """
+                    rikka.messageHandlers.ask.postMessage({title: document.title, unseen: typeof unseen})
+                      .then((answer) => document.title = answer.name(answer.start));
+                    rikka.messageHandlers.tell.postMessage("told");
+                """},
+            ],
+            "styles": [{"id": "tint", "source": "html { color: rgb(1, 2, 3) }"}],
+            "handlers": [{"name": "ask", "world": "ours", "replies": True}, {"name": "tell", "world": "ours"}],
+        }})
+        host.send(navigate={"tab": tab, "url": f"{self.origin}/strict"})
+        asked = self.script_message("ask")
+        self.assertEqual(json.loads(asked.body), {"title": "strict", "unseen": "undefined"})
+        self.assertEqual((asked.url, asked.top_frame), (f"{self.origin}/strict", True))
+        self.assertEqual((json.loads(self.script_message("tell").body), self.script_message("tell").message), ("told", 0))
+        host.send(answer_script={"message": asked.message, "answer": "{start: 'na', name: (text) => text + 'med'}"})
+        host.title(tab, "named")
+
+        def evaluated(source, world=""):
+            host.messages.clear()
+            host.send(evaluate={"request": 5, "tab": tab, "world": world, "source": source})
+            answer = host.message("evaluated")
+            return answer.failed or json.loads(answer.result)
+
+        self.assertEqual(evaluated("[early, typeof rikka]"), [True, "undefined"])
+        self.assertEqual(evaluated("Promise.resolve(typeof rikka)", "ours"), "object")
+        self.assertIs(evaluated("throw new Error('no')"), True)
+        self.assertIs(evaluated("Promise.reject('no')"), True)
+        self.assertEqual(evaluated("getComputedStyle(document.documentElement).color"), "rgb(1, 2, 3)")
+        host.send(set_user_content={"tab": tab, "content": {}})
+        self.assertEqual(evaluated("getComputedStyle(document.documentElement).color"), "rgb(0, 0, 0)")
 
     def test_pages_follow_appearance(self):
         host = self.host

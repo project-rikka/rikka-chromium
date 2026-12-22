@@ -7,6 +7,7 @@ option optimize_for = LITE_RUNTIME;
 import "rikka/protocol/browser.proto";
 import "rikka/protocol/profile.proto";
 import "rikka/protocol/request.proto";
+import "rikka/protocol/script.proto";
 import "rikka/protocol/transfer.proto";
 import "rikka/protocol/view.proto";
 
@@ -70,6 +71,9 @@ message ToEngine {
 
     Answer answer = 150;
     Devtools devtools = 151;
+    SetUserContent set_user_content = 152;
+    Evaluate evaluate = 153;
+    AnswerScript answer_script = 154;
 
     SetPreference set_preference = 200;
     SetPermission set_permission = 201;
@@ -121,6 +125,8 @@ message FromEngine {
     Request request = 150;
     RequestWithdrawn request_withdrawn = 151;
     Devtools devtools = 152;
+    ScriptMessage script_message = 153;
+    Evaluated evaluated = 154;
 
     Permissions permissions = 200;
     DataCleared data_cleared = 201;

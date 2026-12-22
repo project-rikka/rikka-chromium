@@ -1,0 +1,47 @@
+module rikka.mojom;
+
+// A world is the page's own when its name is empty, and one that only shares the document with it otherwise.
+
+struct PageScript {
+  string source;
+  string world;
+  // Runs once the document is parsed rather than before its own scripts.
+  bool at_end;
+  bool top_frame_only;
+};
+
+struct PageStyle {
+  string id;
+  string source;
+};
+
+// Scripts of the world reach it as rikka.messageHandlers.<name>.postMessage(), which gives a promise if it replies.
+struct PageHandler {
+  string name;
+  string world;
+  bool replies;
+};
+
+struct PageContent {
+  array<PageScript> scripts;
+  array<PageStyle> styles;
+  array<PageHandler> handlers;
+};
+
+// Takes the messages of a document.
+interface PageMessages {
+  // The body is JSON. The answer is an expression that gives what the page's promise settles with, or the reason why
+  // there is none.
+  Post(string handler, string body, bool replies) => (bool succeeded, string answer);
+};
+
+// Puts the host's content into the documents of a frame.
+interface PageScripts {
+  // Concerns the document that the frame commits next.
+  Prepare(PageContent content, pending_associated_remote<PageMessages> messages);
+  // Concerns the document that is there and got nothing before.
+  Adopt(PageContent content, pending_associated_remote<PageMessages> messages);
+  Restyle(array<PageStyle> styles);
+  // The result is JSON, or the reason why there is none. Waits for a promise.
+  Evaluate(string world, string source) => (bool succeeded, string result);
+};

@@ -1,7 +1,11 @@
 source_set("renderer") {
   sources = [
+    "page_agents.cc",
+    "page_agents.h",
     "page_filter_agent.cc",
     "page_filter_agent.h",
+    "page_script_agent.cc",
+    "page_script_agent.h",
   ]
   deps = [
     "//base",
@@ -10,6 +14,7 @@ source_set("renderer") {
     "//gin",
     "//mojo/public/cpp/bindings",
     "//rikka/blocking/mojom",
+    "//rikka/renderer/mojom",
     "//third_party/blink/public:blink_headers",
     "//third_party/blink/public/common",
     "//v8",

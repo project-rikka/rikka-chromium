@@ -17,6 +17,7 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "rikka/blocking/page_rules.h"
+#include "rikka/browser/page_scripts.h"
 #include "rikka/browser/page_view.h"
 #include "rikka/browser/saved_tab.h"
 #include "rikka/browser/tab_status.h"
@@ -72,6 +73,7 @@ TabPage::TabPage(BrowserWindowInterface& window, tabs::TabInterface& tab)
 
 TabPage::~TabPage() {
   Pages().erase(id_);
+  scripts_.reset();
   rules_.reset();
   status_.reset();
   engine::FromEngine message;
@@ -136,6 +138,7 @@ void TabPage::UpdateContents() {
   page_view_->SetPage(tab_->GetContents());
   status_ = std::make_unique<TabStatus>(id_, contents());
   rules_ = std::make_unique<PageRules>(contents());
+  scripts_ = std::make_unique<PageScripts>(id_, contents(), scripts_->TakeContent());
 }
 
 void TabPage::EnterWindow(BrowserWindowInterface& window) {
@@ -168,6 +171,7 @@ void TabPage::Announce(int index, bool active, uint32_t request) {
   EnterWindow(*window_);
   status_ = std::make_unique<TabStatus>(id_, contents());
   rules_ = std::make_unique<PageRules>(contents());
+  scripts_ = std::make_unique<PageScripts>(id_, contents(), nullptr);
 }
 
 void TabPage::SendMoved(int index) const {
