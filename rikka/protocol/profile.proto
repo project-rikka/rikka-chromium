@@ -166,6 +166,11 @@ message DownloadRemoved {
   string download = 1;
 }
 
+// The look of the desktop, which pages and Chromium's own pages follow.
+message SetAppearance {
+  bool dark = 1;
+}
+
 message Extension {
   string extension = 1;
   string name = 2;

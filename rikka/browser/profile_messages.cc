@@ -18,6 +18,7 @@
 #include "chrome/browser/predictors/loading_predictor_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "components/content_settings/core/browser/content_settings_info.h"
 #include "components/content_settings/core/browser/content_settings_registry.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/content_settings/core/browser/website_settings_info.h"
@@ -28,6 +29,7 @@
 #include "content/public/browser/browsing_data_filter_builder.h"
 #include "content/public/browser/browsing_data_remover.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "rikka/browser/appearance.h"
 #include "rikka/browser/profile_service.h"
 #include "rikka/channel/host_connection.h"
 #include "url/gurl.h"
@@ -98,15 +100,21 @@ engine::Permission ToMessage(ContentSetting setting) {
 void SetPermission(const engine::SetPermission& request) {
   const content_settings::WebsiteSettingsInfo* info =
       content_settings::WebsiteSettingsRegistry::GetInstance()->GetByName(request.name());
-  if (!info || !content_settings::ContentSettingsRegistry::GetInstance()->Get(info->type())) {
-    LOG(ERROR) << "unknown permission " << request.name();
+  const content_settings::ContentSettingsInfo* values =
+      info ? content_settings::ContentSettingsRegistry::GetInstance()->Get(info->type()) : nullptr;
+  const ContentSetting setting = ToSetting(request.permission());
+  const bool valid =
+      values && (setting == CONTENT_SETTING_DEFAULT ||
+                 (request.origin().empty() ? values->IsDefaultSettingValid(setting)
+                                           : values->IsSettingValid(setting)));
+  if (!valid) {
+    LOG(ERROR) << "unusable permission " << request.name();
     return;
   }
   Profile* profile = ProfileOf(request.incognito());
   if (!profile) {
     return;
   }
-  const ContentSetting setting = ToSetting(request.permission());
   HostContentSettingsMap* settings = HostContentSettingsMapFactory::GetForProfile(profile);
   if (request.origin().empty()) {
     settings->SetDefaultContentSetting(info->type(), setting);
@@ -128,8 +136,9 @@ void ListPermissions(const engine::ListPermissions& request) {
   HostContentSettingsMap* settings = HostContentSettingsMapFactory::GetForProfile(profile);
   for (const content_settings::WebsiteSettingsInfo* info :
        *content_settings::WebsiteSettingsRegistry::GetInstance()) {
-    if (!permissions::IsRequestablePermissionType(info->type()) ||
-        !content_settings::ContentSettingsRegistry::GetInstance()->Get(info->type())) {
+    const bool asked = permissions::IsRequestablePermissionType(info->type()) ||
+                       info->type() == ContentSettingsType::POPUPS;
+    if (!asked || !content_settings::ContentSettingsRegistry::GetInstance()->Get(info->type())) {
       continue;
     }
     for (const ContentSettingPatternSource& given :
@@ -245,6 +254,9 @@ void HandleProfileMessage(const engine::ToEngine& message) {
   switch (message.message_case()) {
     case engine::ToEngine::kSetPreference:
       SetPreference(message.set_preference());
+      break;
+    case engine::ToEngine::kSetAppearance:
+      Appearance::Get().SetDark(message.set_appearance().dark());
       break;
     case engine::ToEngine::kSetPermission:
       SetPermission(message.set_permission());

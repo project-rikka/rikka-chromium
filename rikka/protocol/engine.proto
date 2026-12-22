@@ -82,6 +82,7 @@ message ToEngine {
     Preconnect preconnect = 208;
     SetFilterLists set_filter_lists = 209;
     ConfigureBlocking configure_blocking = 210;
+    SetAppearance set_appearance = 211;
   }
 }
 

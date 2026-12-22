@@ -7,6 +7,7 @@
 #include "base/time/time.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/ssl/chrome_security_state_util.h"
+#include "components/blocked_content/popup_blocker_tab_helper.h"
 #include "components/find_in_page/find_notification_details.h"
 #include "components/security_state/core/security_state.h"
 #include "content/public/browser/media_session.h"
@@ -64,6 +65,9 @@ TabStatus::TabStatus(int32_t tab, content::WebContents& contents)
   }
   if (auto* zoom = zoom::ZoomController::FromWebContents(&contents)) {
     zoom_observation_.Observe(zoom);
+  }
+  if (auto* popups = blocked_content::PopupBlockerTabHelper::FromWebContents(&contents)) {
+    popup_observation_.Observe(popups->manager());
   }
   if (content::MediaSession* session = content::MediaSession::GetIfExists(&contents)) {
     ObserveMedia(*session);
@@ -139,6 +143,11 @@ engine::TabState TabStatus::State() const {
   state.set_muted(page.IsAudioMuted());
   state.set_playback(playback_);
   state.set_blocked(blocked_);
+  if (popup_observation_.IsObserving()) {
+    state.set_blocked_popups(static_cast<uint32_t>(
+        blocked_content::PopupBlockerTabHelper::FromWebContents(web_contents())
+            ->GetBlockedPopupsCount()));
+  }
   state.set_captures_camera(capture_->IsCapturingVideo(web_contents()));
   state.set_captures_microphone(capture_->IsCapturingAudio(web_contents()));
   state.set_captures_screen(capture_->IsCapturingTab(web_contents()) ||
@@ -201,6 +210,21 @@ void TabStatus::CountBlocked() {
   if (!blocked_timer_.IsRunning()) {
     blocked_timer_.Start(FROM_HERE, kBlockedInterval, this, &TabStatus::SendState);
   }
+}
+
+void TabStatus::OpenBlockedPopups() {
+  if (popup_observation_.IsObserving()) {
+    blocked_content::PopupBlockerTabHelper::FromWebContents(web_contents())->ShowAllBlockedPopups();
+    SendState();
+  }
+}
+
+void TabStatus::BlockedUrlAdded(int32_t id, const GURL& url) {
+  SendState();
+}
+
+void TabStatus::OnUrlListManagerDestroying(blocked_content::UrlListManager* manager) {
+  popup_observation_.Reset();
 }
 
 void TabStatus::DidStartNavigation(content::NavigationHandle* navigation) {

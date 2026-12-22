@@ -100,6 +100,7 @@ message CommandTab {
     COMMAND_PASTE_PLAIN = 25;
     COMMAND_DELETE = 26;
     COMMAND_SELECT_ALL = 27;
+    COMMAND_OPEN_BLOCKED_POPUPS = 28;
   }
   int32 tab = 1;
   Command command = 2;
@@ -216,6 +217,8 @@ message TabState {
   bool captures_screen = 17;
   // Requests of the page that filter lists kept back.
   uint32 blocked = 18;
+  // Windows that the page asked for without the person asking the page.
+  uint32 blocked_popups = 19;
 }
 
 message TabSecurity {

@@ -9,6 +9,7 @@
 #include "base/scoped_observation.h"
 #include "base/timer/timer.h"
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
+#include "components/blocked_content/url_list_manager.h"
 #include "components/find_in_page/find_result_observer.h"
 #include "components/find_in_page/find_tab_helper.h"
 #include "components/zoom/zoom_controller.h"
@@ -26,6 +27,7 @@ namespace rikka {
 class TabStatus : public content::WebContentsObserver,
                   public find_in_page::FindResultObserver,
                   public zoom::ZoomObserver,
+                  public blocked_content::UrlListManager::Observer,
                   public media_session::mojom::MediaSessionObserver,
                   public MediaStreamCaptureIndicator::Observer {
  public:
@@ -41,6 +43,7 @@ class TabStatus : public content::WebContentsObserver,
 
   void SetHoveredLink(const GURL& link);
   void CountBlocked();
+  void OpenBlockedPopups();
 
   // content::WebContentsObserver:
   void DidStartNavigation(content::NavigationHandle* navigation) override;
@@ -68,6 +71,10 @@ class TabStatus : public content::WebContentsObserver,
   // zoom::ZoomObserver:
   void OnZoomControllerDestroyed(zoom::ZoomController* controller) override;
   void OnZoomChanged(const zoom::ZoomController::ZoomChangedEventData& data) override;
+
+  // blocked_content::UrlListManager::Observer:
+  void BlockedUrlAdded(int32_t id, const GURL& url) override;
+  void OnUrlListManagerDestroying(blocked_content::UrlListManager* manager) override;
 
   // media_session::mojom::MediaSessionObserver:
   void MediaSessionInfoChanged(media_session::mojom::MediaSessionInfoPtr info) override;
@@ -115,6 +122,9 @@ class TabStatus : public content::WebContentsObserver,
   base::ScopedObservation<find_in_page::FindTabHelper, find_in_page::FindResultObserver>
       find_observation_{this};
   base::ScopedObservation<zoom::ZoomController, zoom::ZoomObserver> zoom_observation_{this};
+  base::ScopedObservation<blocked_content::UrlListManager,
+                          blocked_content::UrlListManager::Observer>
+      popup_observation_{this};
 };
 
 }  // namespace rikka

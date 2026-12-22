@@ -1,5 +1,7 @@
 source_set("browser") {
   sources = [
+    "appearance.cc",
+    "appearance.h",
     "devtools_relay.cc",
     "devtools_relay.h",
     "downloads.cc",
@@ -84,6 +86,7 @@ source_set("browser") {
     "//chrome/browser/ui/views:bubble_anchor_util_views",
     "//chrome/browser/ui/views/frame:contents_container_view",
     "//components/autofill/core/common",
+    "//components/blocked_content",
     "//components/content_settings/core/browser",
     "//components/content_settings/core/common",
     "//components/download/public/common:public",

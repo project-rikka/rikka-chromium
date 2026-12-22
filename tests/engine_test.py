@@ -321,9 +321,9 @@ class Host:
         assert "error" not in answer, answer
         return answer["result"]
 
-    def evaluate(self, tab, expression):
+    def evaluate(self, tab, expression, gesture=True):
         session = self.devtools("Target.attachToTarget", targetId=self.targets[tab], flatten=True)["sessionId"]
-        evaluated = self.devtools("Runtime.evaluate", session, expression=expression, userGesture=True)
+        evaluated = self.devtools("Runtime.evaluate", session, expression=expression, userGesture=gesture)
         return evaluated["result"].get("value")
 
 
@@ -581,6 +581,26 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(host.message("window_closed").window, window)
         host.click(first)
         host.wait("green page", lambda: host.color(first) == GREEN)
+
+    def test_pages_follow_appearance(self):
+        host = self.host
+        host.send(set_appearance={"dark": True})
+        tab = host.open(f"{self.origin}/asking")
+        dark = "matchMedia('(prefers-color-scheme: dark)').matches"
+        host.wait("dark page", lambda: host.evaluate(tab, dark))
+        host.send(set_appearance={"dark": False})
+        host.wait("light page", lambda: not host.evaluate(tab, dark))
+
+    def test_blocked_popup_opens_later(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/asking")
+        host.title(tab, "asking")
+        host.evaluate(tab, "void open('/second')", gesture=False)
+        host.wait("blocked popup", lambda: host.tabs[tab].blocked_popups == 1)
+        host.messages.clear()
+        host.send(command_tab={"tab": tab, "command": "COMMAND_OPEN_BLOCKED_POPUPS"})
+        self.assertEqual(host.message("tab_opened").opener, tab)
+        host.wait("no blocked popup", lambda: host.tabs[tab].blocked_popups == 0)
 
     def test_engine_ends_with_host(self):
         self.assertEqual(self.host.close(), 0)

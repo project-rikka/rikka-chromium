@@ -213,6 +213,9 @@ void Command(TabPage& page, engine::CommandTab::Command command) {
     case Tab::COMMAND_SELECT_ALL:
       contents.SelectAll();
       break;
+    case Tab::COMMAND_OPEN_BLOCKED_POPUPS:
+      page.status().OpenBlockedPopups();
+      break;
     default:
       break;
   }
