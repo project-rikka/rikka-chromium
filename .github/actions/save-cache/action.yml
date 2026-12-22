@@ -1,0 +1,22 @@
+name: save-cache
+description: Leaves the compiler cache under a name for the link job and later runs.
+
+inputs:
+  name:
+    description: Name of the cache.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        ccache --evict-older-than 14d
+        tar --create --file "$RUNNER_TEMP/ccache.tar" --directory /home/runner/engine/ccache .
+        ls -l "$RUNNER_TEMP/ccache.tar"
+    - uses: actions/upload-artifact@v7
+      with:
+        name: ccache-${{ inputs.name }}
+        path: ${{ runner.temp }}/ccache.tar
+        compression-level: 0
+        retention-days: 14

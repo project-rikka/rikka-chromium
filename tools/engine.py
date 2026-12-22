@@ -19,6 +19,10 @@ DEPOT_TOOLS = WORK / "depot_tools"
 CACHE = WORK / "ccache"
 BUILD = "out/engine"
 TARGET = "chrome"
+SHARDED_OBJECTS = SOURCE / BUILD / "sharded_objects.txt"
+
+PIN = json.loads((REPOSITORY / "upstream.json").read_text())
+UNUSED = json.loads((REPOSITORY / "unused.json").read_text())
 
 CHROMIUM = "https://chromium.googlesource.com/chromium/src.git"
 DEPOT_TOOLS_REPOSITORY = "https://chromium.googlesource.com/chromium/tools/depot_tools.git"
@@ -28,7 +32,7 @@ GCLIENT = f"""solutions = [
     "name": "src",
     "url": "{CHROMIUM}",
     "managed": False,
-    "custom_deps": {{}},
+    "custom_deps": {({f"src/{path}": None for path in UNUSED["dependencies"]})!r},
     "custom_vars": {{
       "checkout_configuration": "small",
       "checkout_pgo_profiles": True,
@@ -42,6 +46,7 @@ target_cpu_only = True
 """
 
 STOP_GRACE_SECONDS = 120
+TARGETS_PER_COMMAND = 8000
 
 
 def run(*command, cwd=SOURCE, **options):
@@ -55,17 +60,23 @@ def run(*command, cwd=SOURCE, **options):
 
 
 def fetch(_):
-    pin = json.loads((REPOSITORY / "upstream.json").read_text())
     WORK.mkdir(parents=True, exist_ok=True)
     run("git", "clone", "--depth=1", DEPOT_TOOLS_REPOSITORY, DEPOT_TOOLS, cwd=WORK)
     run(DEPOT_TOOLS / "ensure_bootstrap", cwd=WORK)
-    run("git", "clone", "--depth=1", f"--branch={pin['version']}", CHROMIUM, SOURCE, cwd=WORK)
+    run("git", "clone", "--depth=1", f"--branch={PIN['version']}", CHROMIUM, SOURCE, cwd=WORK)
     commit = run("git", "rev-parse", "HEAD", stdout=subprocess.PIPE, text=True).stdout.strip()
-    if commit != pin["commit"]:
-        sys.exit(f"tag {pin['version']} is at {commit}, not the pinned {pin['commit']}")
+    if commit != PIN["commit"]:
+        sys.exit(f"tag {PIN['version']} is at {commit}, not the pinned {PIN['commit']}")
     (WORK / ".gclient").write_text(GCLIENT)
     run("gclient", "sync", "--no-history", "--shallow", "--nohooks", "--jobs=8", cwd=WORK)
     run("gclient", "runhooks", cwd=WORK)
+    # gclient leaves out only Git dependencies by name; packages and Chromium's own folders go afterwards.
+    for path in UNUSED["dependencies"] + UNUSED["folders"]:
+        unused = SOURCE / path
+        if unused.is_symlink():
+            unused.unlink()
+        elif unused.exists():
+            shutil.rmtree(unused)
 
 
 def configure(_):
@@ -77,7 +88,7 @@ def configure(_):
     build = SOURCE / BUILD
     build.mkdir(parents=True, exist_ok=True)
     shutil.copy(REPOSITORY / "args.gn", build / "args.gn")
-    run("buildtools/linux64/gn", "gen", BUILD, "--fail-on-unused-args")
+    run("buildtools/linux64/gn", "gen", BUILD, "--fail-on-unused-args", f"--root-target=//chrome:{TARGET}")
 
 
 def pack_source(options):
@@ -94,14 +105,35 @@ def unpack_source(options):
     run("tar", "--extract", "--use-compress-program=zstd -T0", "--file", options.archive, cwd=WORK)
 
 
-def objects_of(shard, shards):
-    """The objects of one shard; hashing paths keeps an object on the shard whose cache holds it."""
-    listed = run(
-        "third_party/ninja/ninja", "-C", BUILD, "-t", "inputs", TARGET, stdout=subprocess.PIPE, text=True,
-    ).stdout.splitlines()
-    objects = [path for path in map(str.strip, listed) if path.endswith(".o")]
+def batches(targets):
+    """Splits targets so that each part fits a command line."""
+    return [targets[start:start + TARGETS_PER_COMMAND] for start in range(0, len(targets), TARGETS_PER_COMMAND)]
+
+
+def ninja_tool(*arguments):
+    command = ["third_party/ninja/ninja", "-C", BUILD, "-t", *arguments]
+    listed = subprocess.run(command, cwd=SOURCE, check=True, stdout=subprocess.PIPE, text=True).stdout
+    return [line.strip() for line in listed.splitlines()]
+
+
+def prepare(_):
+    """Builds all that compiles need first, such as generated code and its tools, and lists the objects left over."""
+    objects = [path for path in ninja_tool("inputs", TARGET) if path.endswith(".o")]
     if not objects:
         sys.exit(f"{TARGET} has no objects")
+    needed = {path for batch in batches(objects) for path in ninja_tool("inputs", *batch)}
+    rules = (line.rsplit(": ", 1) for line in ninja_tool("targets", "all"))
+    built = {path for path, rule in rules if rule != "phony"}
+    sharded = sorted(set(objects) - needed)
+    print(f"{len(objects)} objects: {len(sharded)} sharded, {len(objects) - len(sharded)} shared", flush=True)
+    SHARDED_OBJECTS.write_text("\n".join(sharded))
+    for batch in batches(sorted(needed & built)):
+        build(batch)
+
+
+def objects_of(shard, shards):
+    """The objects of one shard; hashing paths keeps an object on the shard whose cache holds it."""
+    objects = SHARDED_OBJECTS.read_text().splitlines()
     chosen = [path for path in objects if zlib.crc32(path.encode()) % shards == shard]
     print(f"shard {shard} of {shards}: {len(chosen)} of {len(objects)} objects", flush=True)
     return chosen
@@ -178,6 +210,7 @@ def main():
 
     command("fetch", fetch)
     command("configure", configure)
+    command("prepare", prepare)
     command("pack-source", pack_source).add_argument("archive", type=Path)
     command("unpack-source", unpack_source).add_argument("archive", type=Path)
     shard = command("compile", compile_shard)

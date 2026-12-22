@@ -19,14 +19,23 @@ env:
   COMPILE_MINUTES: 290
 
 jobs:
+  # Everything the compiles have in common is built once here, so that a shard compiles only its own objects.
   source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/runner
       - run: python3 tools/engine.py fetch
       - run: python3 tools/engine.py configure
+      - uses: ./.github/actions/restore-cache
+        with:
+          name: source
+      - run: python3 tools/engine.py prepare
+      - uses: ./.github/actions/save-cache
+        if: always()
+        with:
+          name: source
       - run: python3 tools/engine.py pack-source "$RUNNER_TEMP/source.tar.zst"
       - run: ls -l "$RUNNER_TEMP/source.tar.zst" && du -sh /home/runner/engine/src && df -h /
       - uses: actions/upload-artifact@v7
@@ -35,6 +44,12 @@ jobs:
           path: ${{ runner.temp }}/source.tar.zst
           compression-level: 0
           retention-days: 2
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: siso-source
+          path: /home/runner/engine/src/out/engine/siso_*
+          retention-days: 3
 
   compile:
     needs: source
@@ -43,8 +58,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # As many as a free organization runs at once.
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+        # A free organization runs 20 jobs at once; two are left to its other repositories.
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/runner
@@ -55,36 +70,16 @@ jobs:
           path: ${{ runner.temp }}
       - run: python3 tools/engine.py unpack-source "$RUNNER_TEMP/source.tar.zst" && rm "$RUNNER_TEMP/source.tar.zst"
 
-      - name: Take over the newest cache of this shard
-        run: |
-          name="ccache-${{ matrix.shard }}"
-          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=1" \
-            --jq '.artifacts[] | select(.expired | not) | .workflow_run.id')"
-          mkdir -p /home/runner/engine/ccache
-          if [[ -n "$run" ]]; then
-            gh run download "$run" --name "$name" --dir "$RUNNER_TEMP/previous"
-            tar --extract --file "$RUNNER_TEMP/previous/ccache.tar" --directory /home/runner/engine/ccache
-            rm -r "$RUNNER_TEMP/previous"
-          fi
-          ccache --zero-stats
-
+      - uses: ./.github/actions/restore-cache
+        with:
+          name: ${{ matrix.shard }}
       - run: >-
           python3 tools/engine.py compile
           --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --minutes "$COMPILE_MINUTES"
-
-      - name: Pack the cache
-        if: always()
-        run: |
-          ccache --evict-older-than 14d
-          tar --create --file "$RUNNER_TEMP/ccache.tar" --directory /home/runner/engine/ccache .
-          ls -l "$RUNNER_TEMP/ccache.tar"
-      - uses: actions/upload-artifact@v7
+      - uses: ./.github/actions/save-cache
         if: always()
         with:
-          name: ccache-${{ matrix.shard }}
-          path: ${{ runner.temp }}/ccache.tar
-          compression-level: 0
-          retention-days: 14
+          name: ${{ matrix.shard }}
 
       - uses: actions/upload-artifact@v7
         if: failure()
