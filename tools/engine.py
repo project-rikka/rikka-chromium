@@ -199,6 +199,10 @@ def link(_):
     sys.exit(build([TARGET]))
 
 
+# Lets tests of Chromium do without a driver.
+MOCK_DRIVER = "libVkICD_mock_icd.so"
+
+
 def pack(options):
     listed = run(
         "buildtools/linux64/gn", "desc", BUILD, f"//chrome:{TARGET}", "runtime_deps",
@@ -208,7 +212,7 @@ def pack(options):
     tree = WORK / "package" / "rikka-chromium"
     for entry in sorted(set(listed)):
         origin = (root / entry).resolve()
-        if not origin.is_relative_to(root) or not origin.exists():
+        if not origin.is_relative_to(root) or not origin.exists() or origin.name == MOCK_DRIVER:
             continue
         destination = tree / origin.relative_to(root)
         destination.parent.mkdir(parents=True, exist_ok=True)

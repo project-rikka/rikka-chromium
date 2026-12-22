@@ -1,6 +1,7 @@
 """Drives a packed engine the way Rikka does: over its socket, with its frames in shared memory."""
 
 import base64
+import collections
 import http.server
 import json
 import mmap
@@ -15,7 +16,7 @@ import time
 import unittest
 from pathlib import Path
 
-from rikka.protocol import engine_pb2, profile_pb2, surface_pb2, view_pb2
+from rikka.protocol import browser_pb2, engine_pb2, profile_pb2, surface_pb2, view_pb2
 
 ENGINE = Path(os.environ["RIKKA_ENGINE"])
 # With RIKKA_ENGINE_DEBUG set, a crash leaves its stack in the log.
@@ -196,7 +197,7 @@ class Host:
         self.selector.register(ours, selectors.EVENT_READ, self.handle)
         self.messages = []
         self.surfaces = {}
-        self.tabs = {}
+        self.tabs = collections.defaultdict(browser_pb2.TabState)
         self.views = {}
         self.targets = {}
         self.published = {}

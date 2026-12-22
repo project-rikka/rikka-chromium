@@ -112,6 +112,8 @@ class Platform : public ui::OzonePlatform {
       filled.supports_native_pixmaps = RenderDevice::Get().is_available();
       filled.supports_server_side_window_decorations = false;
       filled.supports_per_window_scaling = true;
+      // Bubbles are views of their own, which the host may put beyond the page.
+      filled.supports_subwindows_as_accelerated_widgets = true;
       return filled;
     }();
     return properties;
