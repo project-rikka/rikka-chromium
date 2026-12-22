@@ -543,14 +543,17 @@ class EngineTest(unittest.TestCase):
     def test_download_is_reported(self):
         host = self.host
         host.send(set_preference={"name": "download.default_directory", "value": json.dumps(str(self.folder))})
-        tab = host.open(f"{self.origin}/asking")
-        host.title(tab, "asking")
-        host.evaluate(tab, "document.querySelector('#file').click()")
-        finished = host.wait("finished download", lambda: next(
-            (message.download_changed for message in host.messages
-             if message.download_changed.state == profile_pb2.DownloadChanged.STATE_FINISHED), None))
-        self.assertEqual(finished.path.decode(), str(self.folder / "note.txt"))
-        self.assertEqual((self.folder / "note.txt").read_text(), PAGE)
+        for incognito in (False, True):
+            tab = host.open(f"{self.origin}/asking", window_key=1 + incognito, incognito=incognito)
+            host.title(tab, "asking")
+            host.evaluate(tab, "document.querySelector('#file').click()")
+            finished = host.wait("finished download", lambda: next(
+                (message.download_changed for message in host.messages
+                 if message.download_changed.state == profile_pb2.DownloadChanged.STATE_FINISHED), None))
+            self.assertEqual(finished.incognito, incognito)
+            saved = Path(finished.path.decode())
+            self.assertEqual(saved.parent, self.folder)
+            self.assertEqual(saved.read_text(), PAGE)
 
     def test_saved_tab_comes_back(self):
         host = self.host

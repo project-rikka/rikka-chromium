@@ -6,6 +6,7 @@
 #include "base/scoped_observation.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_observer.h"
+#include "components/prefs/pref_change_registrar.h"
 #include "rikka/browser/downloads.h"
 #include "rikka/browser/extension_list.h"
 
@@ -29,7 +30,11 @@ class ProfileService : public ProfileObserver {
   void OnProfileWillBeDestroyed(Profile* profile) override;
 
  private:
+  // Whether incognito asks where to save is the host's choice, which it makes for the other profile.
+  void FollowDownloadPrompt(Profile& profile);
+
   Downloads downloads_;
+  PrefChangeRegistrar original_preferences_;
   std::optional<ExtensionList> extensions_;
   base::ScopedObservation<Profile, ProfileObserver> observation_{this};
 };
