@@ -57,7 +57,8 @@ engine::WindowOpened::Kind ToMessage(BrowserWindowInterface::Type type) {
 HostedWindow::ScopedRequest::ScopedRequest(uint32_t request) : reset_(&g_request, request) {}
 HostedWindow::ScopedRequest::~ScopedRequest() = default;
 
-HostedWindow::HostedWindow(BrowserWindowInterface& browser) : browser_(browser) {
+HostedWindow::HostedWindow(BrowserWindowInterface& browser)
+    : browser_(browser), location_bar_(std::make_unique<HostedLocationBar>(browser)) {
   engine::FromEngine message;
   engine::WindowOpened* opened = message.mutable_window_opened();
   opened->set_window(browser_->GetSessionID().id());
@@ -271,13 +272,12 @@ gfx::Size HostedWindow::GetContentsSize() const {
 
 void HostedWindow::SetContentsSize(const gfx::Size& size) {}
 
-// The host shows its own surfaces for the rest of a browser window.
 autofill::AutofillBubbleHandler* HostedWindow::GetAutofillBubbleHandler() {
   return nullptr;
 }
 
 LocationBar* HostedWindow::GetLocationBar() const {
-  return nullptr;
+  return location_bar_.get();
 }
 
 ui::AcceleratorProvider* HostedWindow::GetAcceleratorProvider() {

@@ -15,6 +15,7 @@
 #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "components/web_modal/web_contents_modal_dialog_host.h"
+#include "rikka/browser/hosted_location_bar.h"
 #include "ui/base/accelerators/accelerator.h"
 
 namespace rikka {
@@ -207,6 +208,7 @@ class HostedWindow : public BrowserWindow,
   void AddPage(tabs::TabInterface& tab, int index);
 
   const raw_ref<BrowserWindowInterface> browser_;
+  std::unique_ptr<HostedLocationBar> location_bar_;
   std::map<tabs::TabInterface*, std::unique_ptr<TabPage>> pages_;
   bool visible_ = false;
   base::ObserverList<web_modal::ModalDialogHostObserver> dialog_observers_;

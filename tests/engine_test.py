@@ -128,6 +128,7 @@ class Surface:
 
 class Host:
     def __init__(self, folder):
+        self.log = folder / "log"
         ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.connection = ours
         commands, self.devtools_in = os.pipe()
@@ -140,7 +141,7 @@ class Host:
                 "--disable-gpu", "--password-store=basic", "--remote-debugging-pipe",
                 "--enable-unsafe-extension-debugging", "--enable-logging=stderr",
             ],
-            env=environment, pass_fds=[theirs.fileno(), commands, answers],
+            env=environment, pass_fds=[theirs.fileno(), commands, answers], stderr=self.log.open("wb"),
         )
         theirs.close()
         os.close(commands)
@@ -154,6 +155,11 @@ class Host:
         screen = view_pb2.Screen(
             bounds=view_pb2.Rect(width=1920, height=1080), scale=1, refresh_rate=60)
         self.send(start=engine_pb2.Start(screens=[screen]))
+
+    def fail(self, reason):
+        seen = "\n".join(str(message) for message in self.messages[-20:])
+        log = "\n".join(line for line in self.log.read_text(errors="replace").splitlines() if "dbus" not in line)
+        raise AssertionError(f"{reason}\nengine status: {self.process.poll()}\nmessages:\n{seen}\nlog:\n{log}")
 
     def close(self):
         self.connection.close()
@@ -169,7 +175,7 @@ class Host:
         message = engine_pb2.FromEngine()
         descriptors = receive(self.connection, message)
         if descriptors is None:
-            raise AssertionError("the engine closed its connection")
+            self.fail("the engine closed its connection")
         kind = message.WhichOneof("message")
         if kind == "surface_opened":
             connection = socket.socket(fileno=descriptors[message.surface_opened.fd])
@@ -194,8 +200,7 @@ class Host:
         while not (result := condition()):
             remaining = deadline - time.monotonic()
             if remaining <= 0 or self.process.poll() is not None:
-                seen = "\n".join(str(message) for message in self.messages[-20:])
-                raise AssertionError(f"no {what}; engine status {self.process.poll()}; last messages:\n{seen}")
+                self.fail(f"no {what}")
             for key, _ in self.selector.select(min(remaining, 1)):
                 key.data()
         return result
@@ -288,6 +293,24 @@ class EngineTest(unittest.TestCase):
         tab = host.open(f"{self.origin}/extended")
         host.wait("blue page", lambda: host.color(tab) == BLUE)
         host.wait("the tab's id in the extension", lambda: host.tabs[tab].title == f"extended {tab}")
+
+    def test_tabs_open_switch_and_close(self):
+        host = self.host
+        first = host.open(f"{self.origin}/first")
+        host.wait("red page", lambda: host.color(first) == RED)
+        window = host.message("window_opened").window
+        host.messages.clear()
+        host.send(open_tab={"window": window, "url": f"{self.origin}/second", "active": True})
+        opened = host.message("tab_opened")
+        self.assertEqual((opened.window, opened.index), (window, 1))
+        self.assertEqual(host.message("tab_activated").tab, opened.tab)
+        host.messages.clear()
+        host.send(activate_tab={"tab": first})
+        self.assertEqual(host.message("tab_activated").tab, first)
+        host.messages.clear()
+        host.send(close_tab={"tab": first})
+        self.assertEqual(host.message("tab_closed").tab, first)
+        self.assertEqual(host.message("tab_activated").tab, opened.tab)
 
     def test_window_closes(self):
         host = self.host

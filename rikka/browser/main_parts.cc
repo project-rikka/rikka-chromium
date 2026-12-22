@@ -1,6 +1,7 @@
 #include "rikka/browser/main_parts.h"
 
 #include "base/functional/bind.h"
+#include "chrome/browser/devtools/chrome_devtools_manager_delegate.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "components/keep_alive_registry/keep_alive_types.h"
 #include "components/keep_alive_registry/scoped_keep_alive.h"
@@ -32,6 +33,8 @@ void MainParts::PostMainMessageLoopRun() {
 
 void MainParts::OnHostGone() {
   keep_alive_.reset();
+  // A host's DevTools connection keeps the browser running, too.
+  ChromeDevToolsManagerDelegate::AllowBrowserToClose();
   chrome::ExitIgnoreUnloadHandlers();
 }
 
