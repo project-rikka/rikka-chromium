@@ -1,0 +1,8 @@
+# Read by //ui/ozone through the `ozone_extra_path` argument.
+
+ozone_external_platforms = [ "rikka" ]
+ozone_external_platform_deps = [ "//rikka/ozone" ]
+ozone_external_platform_test_deps = []
+ozone_external_platform_integration_test_deps = []
+ozone_external_platform_ui_test_support_deps = []
+ozone_external_interactive_ui_tests_deps = []

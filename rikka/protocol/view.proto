@@ -1,0 +1,301 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+// A view is one native window of the engine: the page of a tab, or a popup that Chromium opens beside it.
+// Positions and sizes are physical pixels, those of input relative to the view, those of views to the screen.
+// Times are nanoseconds of CLOCK_MONOTONIC.
+// Fields named `fd` index the file descriptors that travel with the packet.
+
+message Point {
+  float x = 1;
+  float y = 2;
+}
+
+message Rect {
+  int32 x = 1;
+  int32 y = 2;
+  uint32 width = 3;
+  uint32 height = 4;
+}
+
+message Bitmap {
+  // Premultiplied BGRA rows without padding.
+  uint32 fd = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+}
+
+message Modifiers {
+  bool shift = 1;
+  bool control = 2;
+  bool alt = 3;
+  bool logo = 4;
+  bool alt_graph = 5;
+  bool caps_lock = 6;
+  bool num_lock = 7;
+}
+
+// Host to engine.
+
+message Screen {
+  Rect bounds = 1;
+  Rect work_area = 2;
+  float scale = 3;
+  float refresh_rate = 4;
+}
+
+message ConfigureView {
+  uint32 view = 1;
+  Rect bounds = 2;
+  float scale = 3;
+  bool visible = 4;
+  bool fullscreen = 5;
+}
+
+message FocusView {
+  uint32 view = 1;
+  bool focused = 2;
+}
+
+message CloseView {
+  uint32 view = 1;
+}
+
+message PointerEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_MOVE = 1;
+    KIND_LEAVE = 2;
+    KIND_PRESS = 3;
+    KIND_RELEASE = 4;
+    // A locked pointer moves by `delta` alone.
+    KIND_RELATIVE = 5;
+  }
+  enum Button {
+    BUTTON_UNSPECIFIED = 0;
+    BUTTON_PRIMARY = 1;
+    BUTTON_MIDDLE = 2;
+    BUTTON_SECONDARY = 3;
+    BUTTON_BACK = 4;
+    BUTTON_FORWARD = 5;
+  }
+  message Pen {
+    bool eraser = 1;
+    float pressure = 2;
+    float tilt_x = 3;
+    float tilt_y = 4;
+    float twist = 5;
+  }
+  uint32 view = 1;
+  uint64 time = 2;
+  Kind kind = 3;
+  Point position = 4;
+  Point delta = 5;
+  Button button = 6;
+  Modifiers modifiers = 7;
+  Pen pen = 8;
+}
+
+message TouchEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_PRESS = 1;
+    KIND_MOVE = 2;
+    KIND_RELEASE = 3;
+    KIND_CANCEL = 4;
+  }
+  uint32 view = 1;
+  uint64 time = 2;
+  Kind kind = 3;
+  uint32 finger = 4;
+  Point position = 5;
+  Point radius = 6;
+  float pressure = 7;
+  Modifiers modifiers = 8;
+}
+
+message WheelEvent {
+  uint32 view = 1;
+  uint64 time = 2;
+  Point position = 3;
+  // Positive values scroll right and down; 120 is one notch.
+  sint32 notches_x = 4;
+  sint32 notches_y = 5;
+  Modifiers modifiers = 6;
+}
+
+message TouchpadScrollEvent {
+  enum Phase {
+    PHASE_UNSPECIFIED = 0;
+    // Fingers rest on the touchpad, which stops a running fling.
+    PHASE_HOLD = 1;
+    PHASE_MOVE = 2;
+    // Fingers were lifted; `delta` is the velocity in pixels per second.
+    PHASE_FLING = 3;
+  }
+  uint32 view = 1;
+  uint64 time = 2;
+  Phase phase = 3;
+  Point position = 4;
+  Point delta = 5;
+  Modifiers modifiers = 6;
+}
+
+message TouchpadPinchEvent {
+  enum Phase {
+    PHASE_UNSPECIFIED = 0;
+    PHASE_BEGIN = 1;
+    PHASE_UPDATE = 2;
+    PHASE_END = 3;
+  }
+  uint32 view = 1;
+  uint64 time = 2;
+  Phase phase = 3;
+  Point position = 4;
+  // Relative to the previous event.
+  float scale = 5;
+  Modifiers modifiers = 6;
+}
+
+message KeyEvent {
+  uint32 view = 1;
+  uint64 time = 2;
+  bool pressed = 3;
+  bool repeat = 4;
+  // Linux input event code.
+  uint32 code = 5;
+  // UI Events key value under the host's keyboard layout.
+  string key = 6;
+  Modifiers modifiers = 7;
+}
+
+message Compose {
+  message Span {
+    enum Style {
+      STYLE_UNSPECIFIED = 0;
+      STYLE_UNDERLINE = 1;
+      STYLE_HIGHLIGHT = 2;
+    }
+    // UTF-16 offsets into the text.
+    uint32 start = 1;
+    uint32 end = 2;
+    Style style = 3;
+  }
+  uint32 view = 1;
+  // Empty text ends the composition.
+  string text = 2;
+  repeated Span spans = 3;
+  uint32 selection_start = 4;
+  uint32 selection_end = 5;
+}
+
+message CommitText {
+  uint32 view = 1;
+  string text = 2;
+}
+
+message DeleteSurroundingText {
+  uint32 view = 1;
+  // UTF-16 units around the caret.
+  uint32 before = 2;
+  uint32 after = 3;
+}
+
+// Engine to host.
+
+message ViewOpened {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_WINDOW = 1;
+    KIND_POPUP = 2;
+    KIND_MENU = 3;
+    KIND_TOOLTIP = 4;
+    KIND_BUBBLE = 5;
+    KIND_DRAG = 6;
+  }
+  uint32 view = 1;
+  Kind kind = 2;
+  // Zero for a view that stands alone.
+  uint32 parent = 3;
+  Rect bounds = 4;
+  bool activatable = 5;
+  bool translucent = 6;
+}
+
+message ViewClosed {
+  uint32 view = 1;
+}
+
+// The engine wants the view to look like this; the host answers with ConfigureView.
+message ViewRequested {
+  uint32 view = 1;
+  optional Rect bounds = 2;
+  optional bool visible = 3;
+  optional bool fullscreen = 4;
+  optional bool focused = 5;
+}
+
+// The view's frames arrive on the socket given here. A restarted GPU process opens the surface anew.
+message SurfaceOpened {
+  uint32 view = 1;
+  uint32 fd = 2;
+}
+
+message CursorChanged {
+  message Image {
+    Bitmap bitmap = 1;
+    Point hotspot = 2;
+    float scale = 3;
+  }
+  uint32 view = 1;
+  oneof cursor {
+    // CSS cursor keyword.
+    string name = 2;
+    Image image = 3;
+  }
+}
+
+message PointerLockChanged {
+  uint32 view = 1;
+  bool locked = 2;
+}
+
+message TextInputChanged {
+  enum Type {
+    TYPE_UNSPECIFIED = 0;
+    TYPE_NONE = 1;
+    TYPE_TEXT = 2;
+    TYPE_MULTILINE = 3;
+    TYPE_PASSWORD = 4;
+    TYPE_SEARCH = 5;
+    TYPE_EMAIL = 6;
+    TYPE_NUMBER = 7;
+    TYPE_TELEPHONE = 8;
+    TYPE_URL = 9;
+    TYPE_DATE = 10;
+    TYPE_TIME = 11;
+    TYPE_DATETIME = 12;
+  }
+  uint32 view = 1;
+  Type type = 2;
+  bool spellcheck = 3;
+  bool capitalize = 4;
+  // The input method must not learn from what is typed.
+  bool sensitive = 5;
+}
+
+message CaretMoved {
+  uint32 view = 1;
+  Rect bounds = 2;
+}
+
+message SurroundingTextChanged {
+  uint32 view = 1;
+  string text = 2;
+  // UTF-16 offsets into the text.
+  uint32 selection_start = 3;
+  uint32 selection_end = 4;
+}

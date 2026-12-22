@@ -20,6 +20,7 @@ CACHE = WORK / "ccache"
 BUILD = "out/engine"
 TARGET = "chrome"
 SHARDED_OBJECTS = SOURCE / BUILD / "sharded_objects.txt"
+APPLIED_PATCHES = SOURCE / "rikka_patches"
 
 PIN = json.loads((REPOSITORY / "upstream.json").read_text())
 UNUSED = json.loads((REPOSITORY / "unused.json").read_text())
@@ -80,11 +81,17 @@ def fetch(_):
 
 
 def configure(_):
-    for patch in sorted((REPOSITORY / "patches").rglob("*.patch")):
+    """Puts Rikka's part over Chromium, in place of what an earlier call put there."""
+    for patch in sorted(APPLIED_PATCHES.glob("*.patch"), reverse=True):
+        run("git", "apply", "--reverse", "--whitespace=nowarn", patch)
+    shutil.rmtree(APPLIED_PATCHES, ignore_errors=True)
+    APPLIED_PATCHES.mkdir()
+    for patch in sorted((REPOSITORY / "patches").glob("*.patch")):
         run("git", "apply", "--whitespace=nowarn", patch)
-    overlay = REPOSITORY / "rikka"
-    if overlay.is_dir():
-        shutil.copytree(overlay, SOURCE / "rikka", dirs_exist_ok=True)
+        shutil.copy(patch, APPLIED_PATCHES)
+    overlay = SOURCE / "rikka"
+    shutil.rmtree(overlay, ignore_errors=True)
+    shutil.copytree(REPOSITORY / "rikka", overlay)
     build = SOURCE / BUILD
     build.mkdir(parents=True, exist_ok=True)
     shutil.copy(REPOSITORY / "args.gn", build / "args.gn")
@@ -170,6 +177,10 @@ def compile_shard(options):
     sys.exit(status)
 
 
+def build_targets(options):
+    sys.exit(build(options.targets))
+
+
 def link(_):
     sys.exit(build([TARGET]))
 
@@ -218,6 +229,7 @@ def main():
     shard.add_argument("--shard", type=int, required=True)
     shard.add_argument("--shards", type=int, required=True)
     shard.add_argument("--minutes", type=int, required=True)
+    command("build", build_targets).add_argument("targets", nargs="+")
     command("link", link)
     command("pack", pack).add_argument("archive", type=Path)
 

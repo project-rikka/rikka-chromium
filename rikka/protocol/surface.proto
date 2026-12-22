@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+import "rikka/protocol/view.proto";
+
+// What one view shows, between the engine's GPU process and the host. Each packet is one message.
+
+message SurfaceBuffer {
+  message Plane {
+    uint32 fd = 1;
+    uint32 offset = 2;
+    uint32 stride = 3;
+  }
+  message Dmabuf {
+    // DRM format code and modifier.
+    uint32 format = 1;
+    uint64 modifier = 2;
+    repeated Plane planes = 3;
+  }
+  // Premultiplied BGRA in shared memory, drawn when no GPU is used.
+  message Memory {
+    uint32 fd = 1;
+    uint32 stride = 2;
+  }
+  uint32 buffer = 1;
+  uint32 width = 2;
+  uint32 height = 3;
+  oneof storage {
+    Dmabuf dmabuf = 4;
+    Memory memory = 5;
+  }
+}
+
+message SurfaceBufferDropped {
+  uint32 buffer = 1;
+}
+
+message ColorSpace {
+  // Code points of ITU-T H.273.
+  uint32 primaries = 1;
+  uint32 transfer = 2;
+  uint32 matrix = 3;
+  bool full_range = 4;
+}
+
+message SurfaceFrame {
+  uint32 frame = 1;
+  uint32 buffer = 2;
+  // Part of the buffer that covers the view.
+  Rect crop = 3;
+  Rect damage = 4;
+  bool opaque = 5;
+  ColorSpace color_space = 6;
+  // Sync file to wait for before reading the buffer.
+  optional uint32 fence_fd = 7;
+}
+
+message FromSurface {
+  oneof message {
+    SurfaceBuffer buffer = 1;
+    SurfaceBufferDropped buffer_dropped = 2;
+    SurfaceFrame frame = 3;
+  }
+}
+
+// The host took up the frame and no longer reads the buffer of the one before.
+message FrameLatched {
+  uint32 frame = 1;
+  // Sync file after which the earlier buffer may be drawn into.
+  optional uint32 release_fd = 2;
+}
+
+message FramePresented {
+  uint32 frame = 1;
+  // Zero when the frame never reached the screen.
+  uint64 time = 2;
+  uint64 refresh = 3;
+}
+
+message ToSurface {
+  oneof message {
+    FrameLatched latched = 1;
+    FramePresented presented = 2;
+  }
+}

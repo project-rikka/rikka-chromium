@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+import "rikka/protocol/view.proto";
+
+// The connection between a host and its engine: a SOCK_SEQPACKET socket whose descriptor number the host leaves in
+// the environment variable RIKKA_ENGINE_SOCKET. The host's first packet is Start.
+//
+// A packet is one byte and a message. Byte 0 is followed by the message itself; byte 1 says that the message fills
+// the memory file passed as the last file descriptor, for messages too long for a packet.
+
+message Start {
+  repeated Screen screens = 1;
+}
+
+message Screens {
+  repeated Screen screens = 1;
+}
+
+message ToEngine {
+  oneof message {
+    Start start = 1;
+    Screens screens = 2;
+    ConfigureView configure_view = 3;
+    FocusView focus_view = 4;
+    CloseView close_view = 5;
+    PointerEvent pointer = 6;
+    TouchEvent touch = 7;
+    WheelEvent wheel = 8;
+    TouchpadScrollEvent touchpad_scroll = 9;
+    TouchpadPinchEvent touchpad_pinch = 10;
+    KeyEvent key = 11;
+    Compose compose = 12;
+    CommitText commit_text = 13;
+    DeleteSurroundingText delete_surrounding_text = 14;
+  }
+}
+
+message FromEngine {
+  oneof message {
+    ViewOpened view_opened = 1;
+    ViewClosed view_closed = 2;
+    ViewRequested view_requested = 3;
+    SurfaceOpened surface_opened = 4;
+    CursorChanged cursor_changed = 5;
+    PointerLockChanged pointer_lock_changed = 6;
+    TextInputChanged text_input_changed = 7;
+    CaretMoved caret_moved = 8;
+    SurroundingTextChanged surrounding_text_changed = 9;
+  }
+}

@@ -1,0 +1,14 @@
+source_set("channel") {
+  sources = [
+    "channel.cc",
+    "channel.h",
+    "host_connection.cc",
+    "host_connection.h",
+    "packet.cc",
+    "packet.h",
+  ]
+  public_deps = [
+    "//base",
+    "//rikka/protocol",
+  ]
+}

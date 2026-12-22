@@ -1,0 +1,11 @@
+module rikka.mojom;
+
+// Hands the host its ends of surface sockets. Implemented in the browser process.
+interface SurfaceHost {
+  OpenSurface(uint32 view, handle<platform> socket);
+};
+
+// Reaches the GPU process, which draws the views.
+interface SurfaceConnector {
+  Connect(pending_remote<SurfaceHost> host);
+};

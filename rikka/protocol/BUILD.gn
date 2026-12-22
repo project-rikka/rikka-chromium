@@ -1,0 +1,10 @@
+import("//third_party/protobuf/proto_library.gni")
+
+proto_library("protocol") {
+  proto_in_dir = "//"
+  sources = [
+    "engine.proto",
+    "surface.proto",
+    "view.proto",
+  ]
+}

@@ -29,7 +29,8 @@ disable_fieldtrial_testing_config = true
 
 # Rikka shows and drives the browser itself, so no desktop platform or toolkit is built.
 ozone_auto_platforms = false
-ozone_platform = "headless"
+ozone_extra_path = "//rikka/ozone.gni"
+ozone_platform = "rikka"
 ozone_platform_headless = true
 angle_use_wayland = false
 angle_use_x11 = false
