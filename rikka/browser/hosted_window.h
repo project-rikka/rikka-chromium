@@ -209,7 +209,7 @@ class HostedWindow : public BrowserWindow,
   const raw_ref<BrowserWindowInterface> browser_;
   std::map<tabs::TabInterface*, std::unique_ptr<TabPage>> pages_;
   bool visible_ = false;
-  base::ObserverList<web_modal::ModalDialogHostObserver>::Unchecked dialog_observers_;
+  base::ObserverList<web_modal::ModalDialogHostObserver> dialog_observers_;
 };
 
 }  // namespace rikka
