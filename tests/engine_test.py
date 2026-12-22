@@ -27,6 +27,7 @@ WIDTH, HEIGHT = 640, 480
 MAX_PACKET = 64 * 1024 + 1
 MAX_DESCRIPTORS = 16
 PATIENCE_SECONDS = 60
+SETTLING_SECONDS = 2
 
 RED = (255, 0, 0)
 GREEN = (0, 128, 0)
@@ -289,7 +290,8 @@ class Host:
 
     def ask(self, tab, what):
         """Has the page of ASKING_PAGE put one of its questions."""
-        self.evaluate(tab, f"void ask('{what}')")
+        # A dialog holds the script up, and with it the answer to a call that ran it.
+        self.evaluate(tab, f"void setTimeout(() => ask('{what}'))")
 
     def title(self, tab, title):
         self.wait(title, lambda: self.tabs[tab].title == title)
@@ -398,6 +400,8 @@ class EngineTest(unittest.TestCase):
         self.install_extension()
         tab = host.open(f"{self.origin}/extended")
         host.title(tab, f"extended {tab}")
+        # A page takes no input before it is painted.
+        host.wait("blue page", lambda: host.color(tab) == BLUE)
         host.click(tab, "BUTTON_SECONDARY")
         request = host.request("menu")
         self.assertEqual(request.menu.view, host.views[tab])
@@ -437,21 +441,35 @@ class EngineTest(unittest.TestCase):
             "name": "mark.js", "kind": {"mime": "application/javascript"},
             "content": base64.b64encode(b"document.title += ' replaced'").decode()}])
 
-        def shown():
+        def shows(expected):
+            """Loads the page anew, and waits for what hides later elements, which comes after them."""
+            host.messages.clear()
             host.evaluate(tab, "location.reload()")
-            host.title_starts(tab, "page")
-            return host.evaluate(tab, "[document.title, ...shown()].join()")
+            host.message("navigation_finished")
+            deadline = time.monotonic() + SETTLING_SECONDS
+            while time.monotonic() < deadline:
+                shown.append(host.evaluate(
+                    tab, "document.readyState === 'complete' && [document.title, ...shown()].join()"))
+                if shown[-1] == expected:
+                    return True
+            return False
 
+        def wait_for(expected):
+            """Lists compile in the background."""
+            deadline = time.monotonic() + PATIENCE_SECONDS
+            while not shows(expected):
+                self.assertLess(time.monotonic(), deadline, shown[-1])
+
+        shown = []
         tab = host.open(f"{self.origin}/advertised")
         host.title(tab, "page ad metrics")
         descriptors = [memory_file(text.encode()) for text in (lists, resources)]
         host.send(descriptors, set_filter_lists={"lists": [{"fd": 0}], "resources": 1})
         host.send(configure_blocking={"enabled": True})
-        # The lists compile in the background, and what hides later elements comes after them.
-        host.wait("filtered page", lambda: shown() == "page replaced,none,none,none")
+        wait_for("page replaced,none,none,none")
         host.wait("count", lambda: host.tabs[tab].blocked == 2)
         host.send(configure_blocking={"enabled": True, "allowed_sites": ["127.0.0.1"]})
-        host.wait("whole page", lambda: shown() == "page ad metrics,block,block,block")
+        wait_for("page ad metrics,block,block,block")
 
     def test_incognito_keeps_its_permissions_apart(self):
         host = self.host

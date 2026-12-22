@@ -199,8 +199,8 @@ def link(_):
     sys.exit(build([TARGET]))
 
 
-# Lets tests of Chromium do without a driver.
-MOCK_DRIVER = "libVkICD_mock_icd.so"
+# What only the build and Chromium's own tests need beside the program.
+UNSHIPPED = {"angledata", "gen", "pyproto", "libVkICD_mock_icd.so"}
 
 
 def pack(options):
@@ -212,9 +212,12 @@ def pack(options):
     tree = WORK / "package" / "rikka-chromium"
     for entry in sorted(set(listed)):
         origin = (root / entry).resolve()
-        if not origin.is_relative_to(root) or not origin.exists() or origin.name == MOCK_DRIVER:
+        if not origin.is_relative_to(root) or not origin.exists():
             continue
-        destination = tree / origin.relative_to(root)
+        name = origin.relative_to(root)
+        if name.parts[0] in UNSHIPPED:
+            continue
+        destination = tree / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         if origin.is_dir():
             shutil.copytree(origin, destination, dirs_exist_ok=True)

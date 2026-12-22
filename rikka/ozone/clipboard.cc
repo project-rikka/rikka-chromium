@@ -1,5 +1,6 @@
 #include "rikka/ozone/clipboard.h"
 
+#include <algorithm>
 #include <utility>
 
 #include "rikka/channel/host_connection.h"
@@ -71,6 +72,10 @@ void Clipboard::RequestClipboardData(ui::ClipboardBuffer buffer,
   if (!selection.own.empty()) {
     auto data = selection.own.find(mime_type);
     std::move(callback).Run(data == selection.own.end() ? nullptr : data->second);
+    return;
+  }
+  if (!std::ranges::contains(selection.offered, mime_type)) {
+    std::move(callback).Run(nullptr);
     return;
   }
   const uint32_t request = ++last_request_;
