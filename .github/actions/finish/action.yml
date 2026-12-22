@@ -26,3 +26,13 @@ runs:
         python -m grpc_tools.protoc --proto_path=. --python_out="$RUNNER_TEMP/protocol" rikka/protocol/*.proto
         RIKKA_ENGINE=/home/runner/engine/package/rikka-chromium PYTHONPATH="$RUNNER_TEMP/protocol" \
           python tests/engine_test.py
+    - name: Show where the engine crashed
+      if: failure()
+      shell: bash
+      run: |
+        [[ -d "$RUNNER_TEMP/protocol" ]] || exit 0
+        sudo apt-get install -qq -y --no-install-recommends gdb
+        source "$RUNNER_TEMP/python/bin/activate"
+        # The build folder keeps the names that the package is stripped of.
+        RIKKA_ENGINE_DEBUG=1 RIKKA_ENGINE=/home/runner/engine/src/out/engine PYTHONPATH="$RUNNER_TEMP/protocol" \
+          python tests/engine_test.py || true

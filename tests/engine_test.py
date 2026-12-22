@@ -17,6 +17,10 @@ from pathlib import Path
 from rikka.protocol import engine_pb2, surface_pb2, view_pb2
 
 ENGINE = Path(os.environ["RIKKA_ENGINE"])
+# With RIKKA_ENGINE_DEBUG set, a crash leaves its stack in the log.
+DEBUGGER = [
+    "gdb", "-batch", "-ex", "handle SIG34 SIGPIPE nostop noprint pass", "-ex", "run", "-ex", "bt 40", "--args",
+] if "RIKKA_ENGINE_DEBUG" in os.environ else []
 WIDTH, HEIGHT = 640, 480
 MAX_PACKET = 64 * 1024 + 1
 MAX_DESCRIPTORS = 16
@@ -134,15 +138,15 @@ class Host:
         commands, self.devtools_in = os.pipe()
         self.devtools_out, answers = os.pipe()
         environment = os.environ | {"RIKKA_ENGINE_SOCKET": str(theirs.fileno())}
-        self.process = subprocess.Popen(
-            [
-                "bash", "-c", f'exec "$0" "$@" 3<&{commands} 4>&{answers}', str(ENGINE / "chrome"),
-                f"--user-data-dir={folder}/profile", "--no-startup-window", "--no-first-run", "--no-sandbox",
-                "--disable-gpu", "--password-store=basic", "--remote-debugging-pipe",
-                "--enable-unsafe-extension-debugging", "--enable-logging=stderr",
-            ],
-            env=environment, pass_fds=[theirs.fileno(), commands, answers], stderr=self.log.open("wb"),
-        )
+        command = [
+            "bash", "-c", f'exec "$0" "$@" 3<&{commands} 4>&{answers}', *DEBUGGER, str(ENGINE / "chrome"),
+            f"--user-data-dir={folder}/profile", "--no-startup-window", "--no-first-run", "--no-sandbox",
+            "--disable-gpu", "--password-store=basic", "--remote-debugging-pipe",
+            "--enable-unsafe-extension-debugging", "--enable-logging=stderr",
+        ]
+        with self.log.open("wb") as log:
+            self.process = subprocess.Popen(
+                command, env=environment, pass_fds=[theirs.fileno(), commands, answers], stdout=log, stderr=log)
         theirs.close()
         os.close(commands)
         os.close(answers)
@@ -157,6 +161,8 @@ class Host:
         self.send(start=engine_pb2.Start(screens=[screen]))
 
     def fail(self, reason):
+        if DEBUGGER:
+            self.process.wait(PATIENCE_SECONDS)
         seen = "\n".join(str(message) for message in self.messages[-20:])
         log = "\n".join(line for line in self.log.read_text(errors="replace").splitlines() if "dbus" not in line)
         raise AssertionError(f"{reason}\nengine status: {self.process.poll()}\nmessages:\n{seen}\nlog:\n{log}")
@@ -326,4 +332,4 @@ class EngineTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(argv=sys.argv, verbosity=2)
+    unittest.main(argv=sys.argv, verbosity=2, warnings="ignore")
