@@ -1,5 +1,6 @@
 #include "rikka/ozone/input.h"
 
+#include "rikka/ozone/key_serial.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/gesture_event_details.h"
@@ -204,9 +205,11 @@ std::unique_ptr<ui::Event> Translate(const engine::KeyEvent& event) {
       ui::KeycodeConverter::EvdevCodeToDomCode(static_cast<int>(event.code()));
   const ui::DomKey key = ui::KeycodeConverter::KeyStringToDomKey(event.key());
   const int flags = ToFlags(event.modifiers()) | (event.repeat() ? ui::EF_IS_REPEAT : 0);
-  return std::make_unique<ui::KeyEvent>(
+  auto translated = std::make_unique<ui::KeyEvent>(
       event.pressed() ? ui::EventType::kKeyPressed : ui::EventType::kKeyReleased,
       ToKeyboardCode(key, code), code, flags, key, ToTimeTicks(event.time()));
+  AttachKeySerial(*translated, event.serial());
+  return translated;
 }
 
 }  // namespace rikka

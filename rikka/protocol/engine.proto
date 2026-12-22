@@ -4,6 +4,7 @@ package rikka.engine;
 
 option optimize_for = LITE_RUNTIME;
 
+import "rikka/protocol/browser.proto";
 import "rikka/protocol/view.proto";
 
 // The connection between a host and its engine: a SOCK_SEQPACKET socket whose descriptor number the host leaves in
@@ -36,6 +37,14 @@ message ToEngine {
     Compose compose = 12;
     CommitText commit_text = 13;
     DeleteSurroundingText delete_surrounding_text = 14;
+
+    OpenWindow open_window = 100;
+    CloseWindow close_window = 101;
+    OpenTab open_tab = 102;
+    CloseTab close_tab = 103;
+    ActivateTab activate_tab = 104;
+    Navigate navigate = 105;
+    CommandTab command_tab = 106;
   }
 }
 
@@ -50,5 +59,15 @@ message FromEngine {
     TextInputChanged text_input_changed = 7;
     CaretMoved caret_moved = 8;
     SurroundingTextChanged surrounding_text_changed = 9;
+
+    Ready ready = 100;
+    WindowOpened window_opened = 101;
+    WindowClosed window_closed = 102;
+    TabOpened tab_opened = 103;
+    TabChanged tab_changed = 104;
+    TabMoved tab_moved = 105;
+    TabActivated tab_activated = 106;
+    TabClosed tab_closed = 107;
+    KeyUnhandled key_unhandled = 108;
   }
 }

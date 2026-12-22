@@ -1,0 +1,121 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+// Windows and tabs. A window is a row of tabs without looks of its own; each tab shows its page in one view.
+// The ids of windows and tabs are those that extensions see.
+
+// Host to engine.
+
+message OpenWindow {
+  // Comes back in WindowOpened.
+  uint32 request = 1;
+  bool incognito = 2;
+  // Opens an empty page if there is none.
+  string url = 3;
+}
+
+message CloseWindow {
+  int32 window = 1;
+}
+
+message OpenTab {
+  int32 window = 1;
+  string url = 2;
+  bool active = 3;
+  // Where the tab goes among the others; at the end without it.
+  optional uint32 index = 4;
+}
+
+message CloseTab {
+  int32 tab = 1;
+}
+
+message ActivateTab {
+  int32 tab = 1;
+}
+
+message Navigate {
+  int32 tab = 1;
+  string url = 2;
+}
+
+message CommandTab {
+  enum Command {
+    COMMAND_UNSPECIFIED = 0;
+    COMMAND_BACK = 1;
+    COMMAND_FORWARD = 2;
+    COMMAND_RELOAD = 3;
+    COMMAND_RELOAD_BYPASSING_CACHE = 4;
+    COMMAND_STOP = 5;
+  }
+  int32 tab = 1;
+  Command command = 2;
+}
+
+// Engine to host.
+
+// The engine takes requests about windows and tabs from now on.
+message Ready {}
+
+message WindowOpened {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_NORMAL = 1;
+    KIND_POPUP = 2;
+    KIND_APP = 3;
+    KIND_DEVTOOLS = 4;
+  }
+  int32 window = 1;
+  Kind kind = 2;
+  bool incognito = 3;
+  // Zero for a window that no request of the host opened.
+  uint32 request = 4;
+}
+
+message WindowClosed {
+  int32 window = 1;
+}
+
+message TabState {
+  string url = 1;
+  string title = 2;
+  bool loading = 3;
+  bool can_go_back = 4;
+  bool can_go_forward = 5;
+  bool audible = 6;
+  bool crashed = 7;
+}
+
+message TabOpened {
+  int32 tab = 1;
+  int32 window = 2;
+  uint32 view = 3;
+  uint32 index = 4;
+  TabState state = 5;
+}
+
+message TabChanged {
+  int32 tab = 1;
+  TabState state = 2;
+}
+
+message TabMoved {
+  int32 tab = 1;
+  uint32 index = 2;
+}
+
+message TabActivated {
+  int32 tab = 1;
+}
+
+message TabClosed {
+  int32 tab = 1;
+}
+
+// No page wanted the key, so that it may be a shortcut of the host.
+message KeyUnhandled {
+  uint32 serial = 1;
+}

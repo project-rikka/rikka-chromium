@@ -42,12 +42,11 @@ engine::Start ReceiveStart(int socket) {
   return message.start();
 }
 
-// The engine serves its host alone.
-void ExitWithoutHost() {
-  base::Process::TerminateCurrentProcessImmediately(0);
-}
-
 }  // namespace
+
+bool HostConnection::IsOffered() {
+  return getenv(kSocketVariable) != nullptr;
+}
 
 HostConnection& HostConnection::Get() {
   static base::NoDestructor<HostConnection> connection;
@@ -60,13 +59,21 @@ HostConnection::HostConnection() {
   channel_ = std::make_unique<Channel>(
       std::move(socket),
       base::BindRepeating(&HostConnection::OnPacket, base::Unretained(this)),
-      base::BindOnce(&ExitWithoutHost));
+      base::BindOnce(&HostConnection::OnClosed, base::Unretained(this)));
 }
 
 HostConnection::~HostConnection() = default;
 
 void HostConnection::SetViewHandler(MessageHandler handler) {
   view_handler_ = std::move(handler);
+}
+
+void HostConnection::SetBrowserHandler(MessageHandler handler) {
+  browser_handler_ = std::move(handler);
+}
+
+void HostConnection::SetClosedHandler(base::OnceClosure handler) {
+  closed_handler_ = std::move(handler);
 }
 
 void HostConnection::Send(const engine::FromEngine& message) {
@@ -86,6 +93,16 @@ void HostConnection::OnPacket(Packet packet) {
   if (view_handler_) {
     view_handler_.Run(message, packet);
   }
+  if (browser_handler_) {
+    browser_handler_.Run(message, packet);
+  }
+}
+
+void HostConnection::OnClosed() {
+  if (!closed_handler_) {
+    base::Process::TerminateCurrentProcessImmediately(0);
+  }
+  std::move(closed_handler_).Run();
 }
 
 }  // namespace rikka

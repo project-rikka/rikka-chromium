@@ -170,6 +170,8 @@ message KeyEvent {
   // UI Events key value under the host's keyboard layout.
   string key = 6;
   Modifiers modifiers = 7;
+  // Comes back in KeyUnhandled.
+  uint32 serial = 8;
 }
 
 message Compose {

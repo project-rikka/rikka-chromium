@@ -113,8 +113,7 @@ void ViewRegistry::Handle(const engine::ToEngine& message) {
         input->DeleteSurrounding(message.delete_surrounding_text());
       }
       break;
-    case engine::ToEngine::kStart:
-    case engine::ToEngine::MESSAGE_NOT_SET:
+    default:
       break;
   }
 }

@@ -1,0 +1,31 @@
+diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
+index f36d478df..9d11b5609 100644
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -295,6 +295,7 @@ if (!is_android && !is_mac) {
+     } else if (use_aura) {
+       # Non-Windows aura entrypoint.
+       sources += [ "app/chrome_exe_main_aura.cc" ]
++      deps += [ "//rikka/browser" ]
+     }
+ 
+     if (is_linux || is_chromeos) {
+diff --git a/chrome/app/chrome_exe_main_aura.cc b/chrome/app/chrome_exe_main_aura.cc
+index 16f1d1fe0..3ab47a015 100644
+--- a/chrome/app/chrome_exe_main_aura.cc
++++ b/chrome/app/chrome_exe_main_aura.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "build/build_config.h"
++#include "rikka/browser/install.h"
+ 
+ // The entry point for all invocations of Chromium, browser and renderer. On
+ // windows, this does nothing but load chrome.dll and invoke its entry point in
+@@ -14,5 +15,6 @@ int ChromeMain(int argc, const char** argv);
+ }
+ 
+ int main(int argc, const char** argv) {
++  rikka::InstallHooks();
+   return ChromeMain(argc, argv);
+ }

@@ -1,0 +1,6 @@
+source_set("hooks") {
+  sources = [
+    "hooks.cc",
+    "hooks.h",
+  ]
+}

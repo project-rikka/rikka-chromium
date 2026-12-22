@@ -1,0 +1,41 @@
+source_set("browser") {
+  sources = [
+    "host_messages.cc",
+    "host_messages.h",
+    "hosted_window.cc",
+    "hosted_window.h",
+    "install.cc",
+    "install.h",
+    "main_parts.cc",
+    "main_parts.h",
+    "tab_page.cc",
+    "tab_page.h",
+  ]
+
+  deps = [
+    "//base",
+    "//chrome/browser",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/themes",
+    "//chrome/browser/ui",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/keep_alive_registry",
+    "//components/sessions",
+    "//components/tabs:public",
+    "//components/web_modal",
+    "//content/public/browser",
+    "//rikka/channel",
+    "//rikka/hooks",
+    "//rikka/ozone:key_serial",
+    "//rikka/protocol",
+    "//ui/aura",
+    "//ui/base",
+    "//ui/color",
+    "//ui/native_theme",
+    "//ui/views",
+    "//ui/views/controls/webview",
+    "//url",
+  ]
+}

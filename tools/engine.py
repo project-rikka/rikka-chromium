@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -177,8 +178,15 @@ def compile_shard(options):
     sys.exit(status)
 
 
-def build_targets(options):
-    sys.exit(build(options.targets))
+def check(_):
+    """Compiles Rikka's own files and the Chromium files that patches change, without linking anything."""
+    ours = [re.compile(r"obj/rikka/.*\.o")]
+    for patch in (REPOSITORY / "patches").glob("*.patch"):
+        for changed in re.findall(r"^\+\+\+ b/(\S+)\.cc$", patch.read_text(), re.MULTILINE):
+            folder, _, name = changed.rpartition("/")
+            ours.append(re.compile(rf"obj/{re.escape(folder)}/([^/]+/)?{re.escape(name)}\.o"))
+    outputs = (line.rsplit(": ", 1)[0] for line in ninja_tool("targets", "all"))
+    sys.exit(build([path for path in outputs if any(pattern.fullmatch(path) for pattern in ours)]))
 
 
 def link(_):
@@ -229,7 +237,7 @@ def main():
     shard.add_argument("--shard", type=int, required=True)
     shard.add_argument("--shards", type=int, required=True)
     shard.add_argument("--minutes", type=int, required=True)
-    command("build", build_targets).add_argument("targets", nargs="+")
+    command("check", check)
     command("link", link)
     command("pack", pack).add_argument("archive", type=Path)
 

@@ -1,0 +1,35 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 70eb3d5ac..b965b1e08 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -1351,6 +1351,7 @@ source_set("browser_window_factory") {
+     "//chrome/browser/ui/webui_browser",
+     "//chrome/browser/ui/webui_browser:headers",
+     "//chrome/browser/ui/window_feature_controller",
++    "//rikka/hooks",
+     "//ui/views",
+   ]
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_window_factory.cc b/chrome/browser/ui/views/frame/browser_window_factory.cc
+index ad579aa81..a3553a0a9 100644
+--- a/chrome/browser/ui/views/frame/browser_window_factory.cc
++++ b/chrome/browser/ui/views/frame/browser_window_factory.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/ui/webui_browser/webui_browser.h"
+ #include "chrome/browser/ui/webui_browser/webui_browser_window.h"
+ #include "chrome/browser/ui/window_feature_controller/window_feature_controller.h"
++#include "rikka/hooks/hooks.h"
+ #include "ui/views/widget/widget.h"
+ 
+ #if defined(USE_AURA)
+@@ -32,6 +33,10 @@ std::unique_ptr<BrowserWindow, BrowserWindowDeleter>
+ BrowserWindow::CreateBrowserWindow(BrowserWindowInterface* browser,
+                                    bool user_gesture,
+                                    bool in_tab_dragging) {
++  if (auto* create_window = rikka::GetHooks().create_window) {
++    return std::unique_ptr<BrowserWindow, BrowserWindowDeleter>(
++        create_window(browser));
++  }
+   if (webui_browser::IsWebUIBrowserEnabled() &&
+       browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
+     return std::unique_ptr<BrowserWindow, BrowserWindowDeleter>(

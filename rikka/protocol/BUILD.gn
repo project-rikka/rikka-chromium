@@ -3,6 +3,7 @@ import("//third_party/protobuf/proto_library.gni")
 proto_library("protocol") {
   proto_in_dir = "//"
   sources = [
+    "browser.proto",
     "engine.proto",
     "surface.proto",
     "view.proto",

@@ -212,6 +212,10 @@ void View::Request(Fill fill) {
 
 void View::Show(bool inactive) {
   shown_ = true;
+  if (!seen_) {
+    // Nothing is drawn until the host shows the view.
+    delegate_->OnOcclusionStateChanged(ui::PlatformWindowOcclusionState::kOccluded);
+  }
   Request([inactive](engine::ViewRequested& request) {
     request.set_visible(true);
     if (!inactive) {

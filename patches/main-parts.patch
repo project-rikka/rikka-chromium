@@ -1,0 +1,35 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 147d152e5..16eb294f4 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1043,6 +1043,7 @@ source_set("core") {
+   }
+ 
+   deps = [
++    "//rikka/hooks",
+     ":active_use_util",
+     ":after_startup_task_utils",
+     ":bad_message",
+diff --git a/chrome/browser/chrome_browser_main.cc b/chrome/browser/chrome_browser_main.cc
+index 41b28743d..b5fe30e61 100644
+--- a/chrome/browser/chrome_browser_main.cc
++++ b/chrome/browser/chrome_browser_main.cc
+@@ -60,6 +60,7 @@
+ #include "chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "extensions/buildflags/buildflags.h"
++#include "rikka/hooks/hooks.h"
+ 
+ #if BUILDFLAG(ENABLE_DOWNGRADE_PROCESSING)
+ #include "chrome/browser/downgrade/downgrade_manager_delegate_impl.h"  // nogncheck
+@@ -883,6 +884,10 @@ std::unique_ptr<content::BrowserMainParts> ChromeBrowserMainParts::Create(
+   main_parts->AddParts(
+       std::make_unique<ChromeBrowserMainExtraPartsSegmentationPlatform>());
+ 
++  if (auto* add_main_parts = rikka::GetHooks().add_main_parts) {
++    add_main_parts(main_parts.get());
++  }
++
+   return main_parts;
+ }
+ 
