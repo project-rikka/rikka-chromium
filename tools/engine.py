@@ -127,8 +127,8 @@ def prepare(_):
     sharded = sorted(set(objects) - needed)
     print(f"{len(objects)} objects: {len(sharded)} sharded, {len(objects) - len(sharded)} shared", flush=True)
     SHARDED_OBJECTS.write_text("\n".join(sharded))
-    for batch in batches(sorted(needed & built)):
-        build(batch)
+    if any([build(batch) for batch in batches(sorted(needed & built))]):
+        sys.exit("failed to build what the compiles share")
 
 
 def objects_of(shard, shards):
@@ -140,7 +140,7 @@ def objects_of(shard, shards):
 
 
 def build(targets, minutes=None):
-    """Builds the targets and returns whether they were finished within the given minutes."""
+    """Builds the targets and returns the exit status, or None when the given minutes ran out."""
     # -k 0 goes on past failures, so that one run shows them all.
     options = ["ninja", "-offline", "-k", "0", "-C", BUILD]
     command = ["third_party/siso/cipd/siso", *options, *targets]
@@ -148,7 +148,7 @@ def build(targets, minutes=None):
     started = time.monotonic()
     process = subprocess.Popen(command, cwd=SOURCE)
     try:
-        status = process.wait(None if minutes is None else minutes * 60)
+        return process.wait(None if minutes is None else minutes * 60)
     except subprocess.TimeoutExpired:
         process.send_signal(signal.SIGINT)
         try:
@@ -157,22 +157,21 @@ def build(targets, minutes=None):
             process.kill()
             process.wait()
         print(f"stopped after {minutes} minutes", flush=True)
-        return False
+        return None
     finally:
         print(f"built for {(time.monotonic() - started) / 60:.1f} minutes", flush=True)
         subprocess.run(["ccache", "--show-stats", "--verbose"], check=False)
-    if status != 0:
-        sys.exit(status)
-    return True
 
 
 def compile_shard(options):
-    if not build(objects_of(options.shard, options.shards), options.minutes):
+    status = build(objects_of(options.shard, options.shards), options.minutes)
+    if status is None:
         print("::warning::the shard ran out of time; the link job compiles what is left")
+    sys.exit(status)
 
 
 def link(_):
-    build([TARGET])
+    sys.exit(build([TARGET]))
 
 
 def pack(options):
