@@ -105,8 +105,8 @@ EXTENSION = {
     "background.js": """
         chrome.runtime.onMessage.addListener((message, sender, respond) => respond(sender.tab.id));
         chrome.contextMenus.create({id: "extra", title: "Extra", contexts: ["all"]});
-        chrome.contextMenus.onClicked.addListener((_, tab) =>
-          chrome.tabs.update(tab.id, {url: tab.url.replace("extended", "chosen")}));
+        chrome.contextMenus.onClicked.addListener((clicked, tab) =>
+          chrome.tabs.update(tab.id, {url: clicked.pageUrl.replace("extended", "chosen")}));
     """,
     "popup.html": "<!doctype html><body style='width: 200px; height: 100px; background: rgb(0, 128, 0)'>",
     "content.js": """
@@ -317,7 +317,7 @@ class Host:
         for pressed in (True, False):
             self.send(key={
                 "view": self.views[tab], "time": time.monotonic_ns(), "pressed": pressed,
-                "code": LINUX_KEY_A, "key": "a", "serial": 1})
+                "code": LINUX_KEY_A, "key": "a"})
 
     def devtools(self, method, session=None, **parameters):
         """Calls a DevTools method, of the browser without a session."""

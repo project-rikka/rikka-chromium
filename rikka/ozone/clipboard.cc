@@ -3,11 +3,32 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/strings/string_util.h"
 #include "rikka/channel/host_connection.h"
 #include "rikka/ozone/transfer.h"
 #include "ui/base/clipboard/clipboard_buffer.h"
+#include "ui/base/clipboard/clipboard_constants.h"
 
 namespace rikka {
+
+namespace {
+
+// Empty when no text is offered.
+std::string TextTypeOf(const std::vector<std::string>& offered) {
+  for (const char* type : {ui::kMimeTypeUtf8PlainText, ui::kMimeTypeLinuxUtf8String,
+                           ui::kMimeTypePlainText, ui::kMimeTypeLinuxText,
+                           ui::kMimeTypeLinuxString}) {
+    auto found = std::ranges::find_if(offered, [type](const std::string& mime_type) {
+      return base::EqualsCaseInsensitiveASCII(mime_type, type);
+    });
+    if (found != offered.end()) {
+      return *found;
+    }
+  }
+  return std::string();
+}
+
+}  // namespace
 
 Clipboard::Selection::Selection() = default;
 Clipboard::Selection::~Selection() = default;
@@ -29,6 +50,11 @@ void Clipboard::OnOffered(const engine::SelectionOffered& offer) {
   Selection& selection = selections_[buffer];
   selection.own.clear();
   selection.offered.assign(offer.mime_types().begin(), offer.mime_types().end());
+  selection.text = TextTypeOf(selection.offered);
+  if (!selection.text.empty() &&
+      !std::ranges::contains(selection.offered, ui::kMimeTypePlainText)) {
+    selection.offered.push_back(ui::kMimeTypePlainText);
+  }
   if (on_changed_) {
     on_changed_.Run(buffer);
   }
@@ -84,7 +110,7 @@ void Clipboard::RequestClipboardData(ui::ClipboardBuffer buffer,
   engine::SelectionWanted* wanted = message.mutable_selection_wanted();
   wanted->set_request(request);
   wanted->set_primary(buffer == ui::ClipboardBuffer::kSelection);
-  wanted->set_mime_type(mime_type);
+  wanted->set_mime_type(mime_type == ui::kMimeTypePlainText ? selection.text : mime_type);
   HostConnection::Get().Send(message);
 }
 

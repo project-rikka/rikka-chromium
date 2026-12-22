@@ -41,6 +41,8 @@ class Clipboard : public ui::PlatformClipboard {
     // What the engine itself offers; empty while another client owns the selection.
     DataMap own;
     std::vector<std::string> offered;
+    // The type under which another client offers text, which Chromium asks for as plain text alone.
+    std::string text;
   };
 
   void OnOffered(const engine::SelectionOffered& offer);
