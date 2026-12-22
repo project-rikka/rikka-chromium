@@ -31,9 +31,10 @@ jobs:
       - uses: ./.github/actions/restore-cache
         with:
           name: source
-      - run: python3 tools/engine.py prepare
+      - id: prepare
+        run: python3 tools/engine.py prepare
       - uses: ./.github/actions/save-cache
-        if: always()
+        if: always() && steps.prepare.outcome != 'skipped'
         with:
           name: source
       - run: python3 tools/engine.py pack-source "$RUNNER_TEMP/source.tar.zst"
@@ -73,11 +74,12 @@ jobs:
       - uses: ./.github/actions/restore-cache
         with:
           name: ${{ matrix.shard }}
-      - run: >-
+      - id: compile
+        run: >-
           python3 tools/engine.py compile
           --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --minutes "$COMPILE_MINUTES"
       - uses: ./.github/actions/save-cache
-        if: always()
+        if: always() && steps.compile.outcome != 'skipped'
         with:
           name: ${{ matrix.shard }}
 
