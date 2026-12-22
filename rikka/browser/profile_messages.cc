@@ -270,9 +270,6 @@ void HandleProfileMessage(const engine::ToEngine& message) {
     case engine::ToEngine::kPreconnect:
       Preconnect(message.preconnect());
       break;
-    case engine::ToEngine::kStartDownload:
-      Downloads::Start(message.start_download());
-      break;
     case engine::ToEngine::kCommandDownload:
       for (bool incognito : {false, true}) {
         if (Profile* profile = ProfileOf(incognito)) {

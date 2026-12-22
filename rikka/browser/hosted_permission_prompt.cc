@@ -21,7 +21,6 @@ HostedPermissionPrompt::HostedPermissionPrompt(content::WebContents* contents, D
   engine::Request question;
   engine::PermissionRequest* permission = question.mutable_permission();
   permission->set_origin(url::Origin::Create(delegate->GetRequestingOrigin()).Serialize());
-  permission->set_embedding_origin(url::Origin::Create(delegate->GetEmbeddingOrigin()).Serialize());
   for (const std::unique_ptr<permissions::PermissionRequest>& request : delegate->Requests()) {
     engine::PermissionRequest::Permission* wanted = permission->add_permissions();
     if (const std::optional<ContentSettingsType> type =

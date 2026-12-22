@@ -68,7 +68,7 @@ ASKING_PAGE = """<!doctype html>
 ADVERTISED_PAGE = """<!doctype html>
 <title>page</title>
 <script>if (window.early) document.title += " early"</script>
-<script src="/ad.js"></script><script src="/metrics.js"></script>
+<script src="/ad.js"></script><script src="/hop"></script><script src="/metrics.js"></script>
 <div class="banner">a</div><div class="sponsored">b</div>
 <script>
   const later = document.createElement("div");
@@ -122,7 +122,10 @@ class Pages(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         kind, text = FILES.get(self.path, ("text/html", PAGE))
         body = text.encode()
-        if self.path == "/secret" and "Authorization" not in self.headers:
+        if self.path == "/hop":
+            self.send_response(302)
+            self.send_header("Location", "/ad.js")
+        elif self.path == "/secret" and "Authorization" not in self.headers:
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="tests"')
         else:
@@ -467,14 +470,14 @@ class EngineTest(unittest.TestCase):
 
         shown = []
         tab = host.open(f"{self.origin}/advertised")
-        host.title(tab, "page ad metrics")
+        host.title(tab, "page ad ad metrics")
         descriptors = [memory_file(text.encode()) for text in (lists, resources)]
         host.send(descriptors, set_filter_lists={"lists": [{"fd": 0}], "resources": 1})
         host.send(configure_blocking={"enabled": True})
         wait_for("page early replaced,none,none,none")
-        host.wait("count", lambda: host.tabs[tab].blocked == 2)
+        host.wait("count", lambda: host.tabs[tab].blocked == 3)
         host.send(configure_blocking={"enabled": True, "allowed_sites": ["127.0.0.1"]})
-        wait_for("page ad metrics,block,block,block")
+        wait_for("page ad ad metrics,block,block,block")
 
     def test_incognito_keeps_its_permissions_apart(self):
         host = self.host
@@ -581,8 +584,7 @@ class EngineTest(unittest.TestCase):
 
         host.messages.clear()
         host.send(move_tab={"tab": first, "window_key": 2, "index": 0})
-        moved = host.message("tab_moved")
-        self.assertEqual((moved.tab, moved.window), (first, host.message("window_opened").window))
+        self.assertEqual(host.message("window_opened").window_key, 2)
 
         host.messages.clear()
         host.send(close_tab={"tab": second})

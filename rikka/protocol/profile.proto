@@ -57,11 +57,6 @@ message ClearData {
   bool incognito = 11;
 }
 
-message StartDownload {
-  int32 tab = 1;
-  string url = 2;
-}
-
 message CommandDownload {
   enum Command {
     COMMAND_UNSPECIFIED = 0;
@@ -118,6 +113,8 @@ message ConfigureBlocking {
   bool enabled = 1;
   // Registrable domains whose pages keep everything.
   repeated string allowed_sites = 2;
+  // Those that keep everything in incognito windows alone.
+  repeated string allowed_incognito_sites = 3;
 }
 
 // Engine to host.
@@ -156,10 +153,9 @@ message DownloadChanged {
   uint64 received = 7;
   // Zero while unknown.
   uint64 total = 8;
-  bool can_resume = 9;
   // Held back until the host keeps it.
-  bool dangerous = 10;
-  bool incognito = 11;
+  bool dangerous = 9;
+  bool incognito = 10;
 }
 
 message DownloadRemoved {
@@ -181,9 +177,8 @@ message Extension {
   bool required = 6;
   bool allowed_incognito = 7;
   string options_url = 8;
-  string homepage_url = 9;
   // PNG.
-  bytes icon = 10;
+  bytes icon = 9;
 }
 
 // All installed extensions, at the start and after every change.

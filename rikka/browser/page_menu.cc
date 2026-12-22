@@ -180,11 +180,9 @@ class PageMenu : public content::WebContentsObserver {
     request->mutable_position()->set_y(position.y());
     request->set_media(ToMessage(params.media_type));
     request->set_link_url(params.link_url.possibly_invalid_spec());
-    request->set_link_text(base::UTF16ToUTF8(params.link_text));
     request->set_source_url(params.src_url.possibly_invalid_spec());
     request->set_selection(base::UTF16ToUTF8(params.selection_text));
     request->set_editable(params.is_editable);
-    request->set_frame_url(params.frame_url.possibly_invalid_spec());
     AddItems(menu_->menu_model(), request->mutable_items());
     return question;
   }

@@ -29,18 +29,21 @@ HostRequest::HostRequest(content::WebContents* contents,
   Waiting().emplace(id_, std::move(callback));
   question.set_request(id_);
   if (const TabPage* page = TabPage::Showing(contents)) {
-    question.set_tab(page->id());
+    tab_ = page->id();
+    question.set_tab(tab_);
   }
   engine::FromEngine message;
   *message.mutable_request() = std::move(question);
   HostConnection::Get().Send(message);
 }
 
-HostRequest::HostRequest(HostRequest&& other) : id_(std::exchange(other.id_, 0)) {}
+HostRequest::HostRequest(HostRequest&& other)
+    : id_(std::exchange(other.id_, 0)), tab_(other.tab_) {}
 
 HostRequest& HostRequest::operator=(HostRequest&& other) {
   Withdraw();
   id_ = std::exchange(other.id_, 0);
+  tab_ = other.tab_;
   return *this;
 }
 
@@ -62,6 +65,7 @@ void HostRequest::Withdraw() {
   if (id_ && Waiting().erase(id_)) {
     engine::FromEngine message;
     message.mutable_request_withdrawn()->set_request(id_);
+    message.mutable_request_withdrawn()->set_tab(tab_);
     HostConnection::Get().Send(message);
   }
   id_ = 0;

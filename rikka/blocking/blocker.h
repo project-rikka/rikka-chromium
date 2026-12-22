@@ -32,7 +32,7 @@ class Blocker {
   void Handle(const engine::ToEngine& message, Packet& packet);
 
   // Whether pages of tabs that show the site lose what the rules name.
-  bool AppliesTo(const url::Origin& top) const;
+  bool AppliesTo(const url::Origin& top, bool incognito) const;
 
   // Null until the host's lists are compiled.
   scoped_refptr<Rules> rules() const;
@@ -48,6 +48,7 @@ class Blocker {
 
   bool enabled_ = false;
   base::flat_set<std::string> allowed_sites_;
+  base::flat_set<std::string> allowed_incognito_sites_;
   uint32_t generation_ = 0;
 
   mutable base::Lock lock_;

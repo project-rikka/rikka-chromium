@@ -5,13 +5,8 @@
 #include <utility>
 #include <vector>
 
-#include "components/download/public/common/download_url_parameters.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/download_item_utils.h"
-#include "content/public/browser/download_request_utils.h"
-#include "content/public/browser/render_frame_host.h"
-#include "content/public/browser/web_contents.h"
-#include "net/traffic_annotation/network_traffic_annotation.h"
 #include "rikka/browser/tab_page.h"
 #include "rikka/channel/host_connection.h"
 #include "url/gurl.h"
@@ -19,22 +14,6 @@
 namespace rikka {
 
 namespace {
-
-constexpr net::NetworkTrafficAnnotationTag kTraffic =
-    net::DefineNetworkTrafficAnnotation("rikka_download", R"(
-      semantics {
-        sender: "Rikka"
-        description: "Downloads what the person chose to save."
-        trigger: "The person saves a link or a picture."
-        data: "The address, and the cookies of its site."
-        destination: WEBSITE
-      }
-      policy {
-        cookies_allowed: YES
-        cookies_store: "user"
-        setting: "Not a background feature, so that no setting turns it off."
-        policy_exception_justification: "Not implemented."
-      })");
 
 engine::DownloadChanged::State StateOf(const download::DownloadItem& item) {
   using Changed = engine::DownloadChanged;
@@ -57,20 +36,6 @@ Downloads::Downloads(content::DownloadManager& manager) {
 }
 
 Downloads::~Downloads() = default;
-
-void Downloads::Start(const engine::StartDownload& request) {
-  TabPage* page = TabPage::Find(request.tab());
-  const GURL url(request.url());
-  if (!page || !url.is_valid()) {
-    return;
-  }
-  content::WebContents& contents = page->contents();
-  auto parameters = content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
-      &contents, url, kTraffic);
-  parameters->set_prefer_cache(true);
-  parameters->set_referrer(contents.GetLastCommittedURL().GetAsReferrer());
-  contents.GetBrowserContext()->GetDownloadManager()->DownloadUrl(std::move(parameters));
-}
 
 void Downloads::Command(const engine::CommandDownload& request) {
   using Download = engine::CommandDownload;
@@ -136,7 +101,6 @@ void Downloads::OnDownloadUpdated(download::DownloadItem* item) {
   changed->set_mime_type(item->GetMimeType());
   changed->set_received(static_cast<uint64_t>(item->GetReceivedBytes()));
   changed->set_total(static_cast<uint64_t>(item->GetTotalBytes()));
-  changed->set_can_resume(item->CanResume());
   changed->set_dangerous(item->IsDangerous() || item->IsInsecure());
   changed->set_incognito(
       content::DownloadItemUtils::GetBrowserContext(item)->IsOffTheRecord());

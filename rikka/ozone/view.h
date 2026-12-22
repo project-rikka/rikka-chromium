@@ -50,7 +50,6 @@ class View : public ui::PlatformWindow {
   void HandlePointer(const engine::PointerEvent& event);
   // Lets go of the buttons whose release the host cannot see.
   void ReleaseButtons();
-  void HandleTouch(const engine::TouchEvent& event);
   void HandleWheel(const engine::WheelEvent& event);
   void HandleTouchpadScroll(const engine::TouchpadScrollEvent& event);
   void HandleTouchpadPinch(const engine::TouchpadPinchEvent& event);

@@ -51,9 +51,7 @@ message PermissionRequest {
     string description = 2;
   }
   string origin = 1;
-  // The page in the tab, when another one within it asks.
-  string embedding_origin = 2;
-  repeated Permission permissions = 3;
+  repeated Permission permissions = 2;
 }
 
 message MenuRequest {
@@ -109,13 +107,11 @@ message MenuRequest {
   Point position = 2;
   Media media = 3;
   string link_url = 4;
-  string link_text = 5;
-  string source_url = 6;
-  string selection = 7;
-  bool editable = 8;
-  string frame_url = 9;
+  string source_url = 5;
+  string selection = 6;
+  bool editable = 7;
   // The menu that Chromium itself would show.
-  repeated Item items = 10;
+  repeated Item items = 8;
 }
 
 message Request {
@@ -132,6 +128,7 @@ message Request {
 
 message RequestWithdrawn {
   uint32 request = 1;
+  int32 tab = 2;
 }
 
 // Host to engine.

@@ -23,7 +23,6 @@
 #include "extensions/common/manifest_handlers/description_info.h"
 #include "extensions/common/manifest_handlers/icons_handler.h"
 #include "extensions/common/manifest_handlers/options_page_info.h"
-#include "extensions/common/manifest_handlers/manifest_url_handlers.h"
 #include "rikka/browser/images.h"
 #include "rikka/channel/host_connection.h"
 #include "ui/gfx/geometry/size.h"
@@ -117,8 +116,6 @@ void ExtensionList::Send() {
     sent->set_allowed_incognito(extensions::util::IsIncognitoEnabled(extension->id(), &*profile_));
     sent->set_options_url(
         extensions::OptionsPageInfo::GetOptionsPage(extension.get()).possibly_invalid_spec());
-    sent->set_homepage_url(
-        extensions::ManifestURL::GetHomepageURL(extension.get()).possibly_invalid_spec());
     auto icon = icons_.find(IconKey(*extension));
     if (icon == icons_.end()) {
       LoadIcon(*extension);

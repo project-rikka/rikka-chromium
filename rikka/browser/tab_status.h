@@ -40,6 +40,7 @@ class TabStatus : public content::WebContentsObserver,
   void SendState();
   void SendSecurity();
   void SendHistory();
+  void SendIcons();
 
   void SetHoveredLink(const GURL& link);
   void CountBlocked();
@@ -99,6 +100,7 @@ class TabStatus : public content::WebContentsObserver,
   engine::TabState State() const;
   engine::TabSecurity Security() const;
   engine::TabHistory History() const;
+  engine::TabIcons Icons() const;
 
   template <typename Part, typename Fill>
   void SendPart(const Part& part, std::optional<std::string>& sent, Fill fill);
@@ -116,6 +118,7 @@ class TabStatus : public content::WebContentsObserver,
   std::optional<std::string> sent_state_;
   std::optional<std::string> sent_security_;
   std::optional<std::string> sent_history_;
+  std::optional<std::string> sent_icons_;
 
   scoped_refptr<MediaStreamCaptureIndicator> capture_;
   mojo::Receiver<media_session::mojom::MediaSessionObserver> media_receiver_{this};

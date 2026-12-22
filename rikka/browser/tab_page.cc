@@ -174,15 +174,6 @@ void TabPage::Announce(int index, bool active, uint32_t request) {
   scripts_ = std::make_unique<PageScripts>(id_, contents(), nullptr);
 }
 
-void TabPage::SendMoved(int index) const {
-  engine::FromEngine message;
-  engine::TabMoved* moved = message.mutable_tab_moved();
-  moved->set_tab(id_);
-  moved->set_window(window_->GetSessionID().id());
-  moved->set_index(static_cast<uint32_t>(index));
-  HostConnection::Get().Send(message);
-}
-
 void TabPage::SendActivated() const {
   engine::FromEngine message;
   message.mutable_tab_activated()->set_tab(id_);

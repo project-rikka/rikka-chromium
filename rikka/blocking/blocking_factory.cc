@@ -12,18 +12,26 @@
 #include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
+#include "mojo/public/cpp/bindings/receiver.h"
+#include "mojo/public/cpp/bindings/remote.h"
 #include "mojo/public/cpp/system/data_pipe.h"
 #include "net/base/data_url.h"
 #include "net/base/net_errors.h"
+#include "net/base/request_priority.h"
 #include "net/http/http_response_headers.h"
+#include "net/url_request/redirect_info.h"
 #include "rikka/blocking/blocker.h"
 #include "rikka/hooks/hooks.h"
+#include "services/network/public/cpp/http_request_headers_update_params.h"
 #include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/cpp/url_loader_completion_status.h"
 #include "services/network/public/cpp/url_loader_factory_builder.h"
+#include "services/network/public/mojom/early_hints.mojom.h"
+#include "services/network/public/mojom/url_loader.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -78,6 +86,86 @@ void Refuse(mojo::PendingRemote<network::mojom::URLLoaderClient> client) {
   mojo::Remote<network::mojom::URLLoaderClient>(std::move(client))->OnComplete(status);
 }
 
+// Passes a load on and ends it when a server on the way sends it where the rules let nothing go.
+class CheckedLoad : public network::mojom::URLLoader, public network::mojom::URLLoaderClient {
+ public:
+  using AllowsCallback = base::RepeatingCallback<bool(const GURL& url)>;
+
+  // Deletes itself once either side is through with it.
+  CheckedLoad(AllowsCallback allows,
+              mojo::PendingReceiver<network::mojom::URLLoader> loader,
+              mojo::PendingRemote<network::mojom::URLLoaderClient> client)
+      : allows_(std::move(allows)), receiver_(this, std::move(loader)), client_(std::move(client)) {
+    receiver_.set_disconnect_handler(base::BindOnce(&CheckedLoad::End, base::Unretained(this)));
+    client_.set_disconnect_handler(base::BindOnce(&CheckedLoad::End, base::Unretained(this)));
+  }
+  CheckedLoad(const CheckedLoad&) = delete;
+  CheckedLoad& operator=(const CheckedLoad&) = delete;
+
+  mojo::PendingReceiver<network::mojom::URLLoader> TakeLoader() {
+    return target_.BindNewPipeAndPassReceiver();
+  }
+
+  mojo::PendingRemote<network::mojom::URLLoaderClient> TakeClient() {
+    mojo::PendingRemote<network::mojom::URLLoaderClient> client =
+        target_client_.BindNewPipeAndPassRemote();
+    target_client_.set_disconnect_handler(
+        base::BindOnce(&CheckedLoad::End, base::Unretained(this)));
+    return client;
+  }
+
+  // network::mojom::URLLoader:
+  void FollowRedirect(network::HttpRequestHeadersUpdateParams headers,
+                      const std::optional<GURL>& new_url) override {
+    target_->FollowRedirect(std::move(headers), new_url);
+  }
+  void SetPriority(net::RequestPriority priority, int32_t intra_priority_value) override {
+    target_->SetPriority(priority, intra_priority_value);
+  }
+
+  // network::mojom::URLLoaderClient:
+  void OnReceiveEarlyHints(network::mojom::EarlyHintsPtr hints) override {
+    client_->OnReceiveEarlyHints(std::move(hints));
+  }
+  void OnReceiveResponse(network::mojom::URLResponseHeadPtr head,
+                         mojo::ScopedDataPipeConsumerHandle body,
+                         std::optional<mojo_base::BigBuffer> cached_metadata) override {
+    client_->OnReceiveResponse(std::move(head), std::move(body), std::move(cached_metadata));
+  }
+  void OnReceiveRedirect(const net::RedirectInfo& redirect,
+                         network::mojom::URLResponseHeadPtr head) override {
+    if (!allows_.Run(redirect.new_url)) {
+      Refuse(client_.Unbind());
+      End();
+      return;
+    }
+    client_->OnReceiveRedirect(redirect, std::move(head));
+  }
+  void OnUploadProgress(int64_t current_position,
+                        int64_t total_size,
+                        OnUploadProgressCallback callback) override {
+    client_->OnUploadProgress(current_position, total_size, std::move(callback));
+  }
+  void OnTransferSizeUpdated(int32_t transfer_size_diff) override {
+    client_->OnTransferSizeUpdated(transfer_size_diff);
+  }
+  void OnComplete(const network::URLLoaderCompletionStatus& status) override {
+    client_->OnComplete(status);
+    End();
+  }
+
+ private:
+  ~CheckedLoad() override = default;
+
+  void End() { delete this; }
+
+  const AllowsCallback allows_;
+  mojo::Receiver<network::mojom::URLLoader> receiver_;
+  mojo::Remote<network::mojom::URLLoaderClient> client_;
+  mojo::Remote<network::mojom::URLLoader> target_;
+  mojo::Receiver<network::mojom::URLLoaderClient> target_client_{this};
+};
+
 // Answers with the content of the data: address, and refuses when that is not possible.
 void Replace(const std::string& replacement,
              mojo::PendingRemote<network::mojom::URLLoaderClient> pending) {
@@ -127,7 +215,7 @@ void BlockingFactory::Install(content::RenderFrameHost* frame,
       (navigation ? frame->GetParentOrOuterDocument()->GetLastCommittedOrigin() : initiator)
           .GetTupleOrPrecursorTupleIfOpaque()
           .GetURL();
-  if (!source.SchemeIsHTTPOrHTTPS() || !Blocker::Get().AppliesTo(top_origin)) {
+  if (!source.SchemeIsHTTPOrHTTPS() || !Blocker::Get().AppliesTo(top_origin, frame->GetBrowserContext()->IsOffTheRecord())) {
     return;
   }
   base::RepeatingClosure on_blocked;
@@ -189,22 +277,36 @@ void BlockingFactory::CreateLoaderAndStart(
           ? "ping"
           : KindOf(request.destination);
   const scoped_refptr<Rules> rules = Blocker::Get().rules();
-  if (rules && !kind.empty() && request.url.SchemeIsHTTPOrHTTPS()) {
-    const Rules::Verdict verdict = rules->Check(request.url.spec(), source_, kind);
-    if (verdict.blocked) {
-      if (on_blocked_) {
-        on_blocked_.Run();
-      }
-      if (verdict.replacement.empty()) {
-        Refuse(std::move(client));
-      } else {
-        Replace(verdict.replacement, std::move(client));
-      }
-      return;
-    }
+  if (!rules || kind.empty() || !request.url.SchemeIsHTTPOrHTTPS()) {
+    target_->CreateLoaderAndStart(std::move(loader), request_id, options, request,
+                                  std::move(client), traffic_annotation);
+    return;
   }
-  target_->CreateLoaderAndStart(std::move(loader), request_id, options, request, std::move(client),
-                                traffic_annotation);
+  const Rules::Verdict verdict = rules->Check(request.url.spec(), source_, kind);
+  if (verdict.blocked) {
+    if (on_blocked_) {
+      on_blocked_.Run();
+    }
+    if (verdict.replacement.empty()) {
+      Refuse(std::move(client));
+    } else {
+      Replace(verdict.replacement, std::move(client));
+    }
+    return;
+  }
+  auto allows = base::BindRepeating(
+      [](const scoped_refptr<Rules>& rules, const std::string& source, std::string_view kind,
+         const base::RepeatingClosure& on_blocked, const GURL& url) {
+        const bool blocked = rules->Check(url.spec(), source, kind).blocked;
+        if (blocked && on_blocked) {
+          on_blocked.Run();
+        }
+        return !blocked;
+      },
+      rules, source_, kind, on_blocked_);
+  auto* checked = new CheckedLoad(std::move(allows), std::move(loader), std::move(client));
+  target_->CreateLoaderAndStart(checked->TakeLoader(), request_id, options, request,
+                                checked->TakeClient(), traffic_annotation);
 }
 
 void BlockingFactory::Clone(mojo::PendingReceiver<network::mojom::URLLoaderFactory> receiver) {

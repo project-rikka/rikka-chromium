@@ -33,9 +33,6 @@ message Modifiers {
   bool control = 2;
   bool alt = 3;
   bool logo = 4;
-  bool alt_graph = 5;
-  bool caps_lock = 6;
-  bool num_lock = 7;
 }
 
 // Host to engine.
@@ -79,15 +76,6 @@ message PointerEvent {
     BUTTON_PRIMARY = 1;
     BUTTON_MIDDLE = 2;
     BUTTON_SECONDARY = 3;
-    BUTTON_BACK = 4;
-    BUTTON_FORWARD = 5;
-  }
-  message Pen {
-    bool eraser = 1;
-    float pressure = 2;
-    float tilt_x = 3;
-    float tilt_y = 4;
-    float twist = 5;
   }
   uint32 view = 1;
   uint64 time = 2;
@@ -96,25 +84,6 @@ message PointerEvent {
   Point delta = 5;
   Button button = 6;
   Modifiers modifiers = 7;
-  Pen pen = 8;
-}
-
-message TouchEvent {
-  enum Kind {
-    KIND_UNSPECIFIED = 0;
-    KIND_PRESS = 1;
-    KIND_MOVE = 2;
-    KIND_RELEASE = 3;
-    KIND_CANCEL = 4;
-  }
-  uint32 view = 1;
-  uint64 time = 2;
-  Kind kind = 3;
-  uint32 finger = 4;
-  Point position = 5;
-  Point radius = 6;
-  float pressure = 7;
-  Modifiers modifiers = 8;
 }
 
 message WheelEvent {
@@ -170,8 +139,6 @@ message KeyEvent {
   // UI Events key value under the host's keyboard layout.
   string key = 6;
   Modifiers modifiers = 7;
-  // Comes back in KeyUnhandled.
-  uint32 serial = 8;
 }
 
 message Compose {
@@ -199,13 +166,6 @@ message CommitText {
   string text = 2;
 }
 
-message DeleteSurroundingText {
-  uint32 view = 1;
-  // UTF-16 units around the caret.
-  uint32 before = 2;
-  uint32 after = 3;
-}
-
 // Engine to host.
 
 message ViewOpened {
@@ -223,8 +183,6 @@ message ViewOpened {
   // Zero for a view that stands alone.
   uint32 parent = 3;
   Rect bounds = 4;
-  bool activatable = 5;
-  bool translucent = 6;
 }
 
 message ViewClosed {
@@ -265,6 +223,7 @@ message PointerLockChanged {
   bool locked = 2;
 }
 
+// Also says when a composition is given up, which ends it at the host.
 message TextInputChanged {
   enum Type {
     TYPE_UNSPECIFIED = 0;
@@ -283,21 +242,11 @@ message TextInputChanged {
   }
   uint32 view = 1;
   Type type = 2;
-  bool spellcheck = 3;
-  bool capitalize = 4;
   // The input method must not learn from what is typed.
-  bool sensitive = 5;
+  bool sensitive = 3;
 }
 
 message CaretMoved {
   uint32 view = 1;
   Rect bounds = 2;
-}
-
-message SurroundingTextChanged {
-  uint32 view = 1;
-  string text = 2;
-  // UTF-16 offsets into the text.
-  uint32 selection_start = 3;
-  uint32 selection_end = 4;
 }

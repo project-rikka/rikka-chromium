@@ -39,14 +39,12 @@ message ToEngine {
     FocusView focus_view = 4;
     CloseView close_view = 5;
     PointerEvent pointer = 6;
-    TouchEvent touch = 7;
     WheelEvent wheel = 8;
     TouchpadScrollEvent touchpad_scroll = 9;
     TouchpadPinchEvent touchpad_pinch = 10;
     KeyEvent key = 11;
     Compose compose = 12;
     CommitText commit_text = 13;
-    DeleteSurroundingText delete_surrounding_text = 14;
 
     SelectionOffered selection_offered = 50;
     SelectionData selection_data = 51;
@@ -57,7 +55,6 @@ message ToEngine {
     DragEnded drag_ended = 56;
 
     OpenTab open_tab = 100;
-    CloseWindow close_window = 101;
     CloseTab close_tab = 102;
     ActivateTab activate_tab = 103;
     MoveTab move_tab = 104;
@@ -79,7 +76,6 @@ message ToEngine {
     SetPermission set_permission = 201;
     ListPermissions list_permissions = 202;
     ClearData clear_data = 203;
-    StartDownload start_download = 204;
     CommandDownload command_download = 205;
     CommandExtension command_extension = 206;
     ClickExtension click_extension = 207;
@@ -100,7 +96,6 @@ message FromEngine {
     PointerLockChanged pointer_lock_changed = 6;
     TextInputChanged text_input_changed = 7;
     CaretMoved caret_moved = 8;
-    SurroundingTextChanged surrounding_text_changed = 9;
 
     SelectionPublished selection_published = 50;
     SelectionWanted selection_wanted = 51;
@@ -112,14 +107,13 @@ message FromEngine {
     WindowClosed window_closed = 102;
     TabOpened tab_opened = 103;
     TabChanged tab_changed = 104;
-    TabMoved tab_moved = 105;
+    TabRefused tab_refused = 105;
     TabActivated tab_activated = 106;
     TabClosed tab_closed = 107;
     TabSaved tab_saved = 108;
     NavigationStarted navigation_started = 109;
     NavigationFinished navigation_finished = 110;
     FindResult find_result = 111;
-    KeyUnhandled key_unhandled = 112;
     SidePanelOpened side_panel_opened = 113;
 
     Request request = 150;

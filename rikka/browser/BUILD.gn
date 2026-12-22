@@ -113,7 +113,6 @@ source_set("browser") {
     "//rikka/blocking",
     "//rikka/channel",
     "//rikka/hooks",
-    "//rikka/ozone:key_serial",
     "//rikka/protocol",
     "//rikka/renderer/mojom",
     "//services/media_session/public/mojom",

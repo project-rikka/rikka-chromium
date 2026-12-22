@@ -10,7 +10,7 @@ option optimize_for = LITE_RUNTIME;
 // Host to engine.
 
 message OpenTab {
-  // Comes back in TabOpened.
+  // Comes back in TabOpened or TabRefused.
   uint32 request = 1;
   // The host's own name for a window, not zero. A window opens under it unless one is open.
   uint32 window_key = 2;
@@ -25,10 +25,6 @@ message OpenTab {
   optional uint32 index = 7;
   // Asks before each navigation of the tab, see NavigationRequest.
   bool asks_navigation = 8;
-}
-
-message CloseWindow {
-  int32 window = 1;
 }
 
 message CloseTab {
@@ -165,10 +161,9 @@ message TabOpened {
   bool active = 8;
 }
 
-message TabMoved {
-  int32 tab = 1;
-  int32 window = 2;
-  uint32 index = 3;
+// No tab opened for the request.
+message TabRefused {
+  uint32 request = 1;
 }
 
 // Something other than the host switched to the tab.
@@ -186,17 +181,6 @@ message TabState {
     PLAYBACK_PAUSED = 1;
     PLAYBACK_PLAYING = 2;
   }
-  message Icon {
-    enum Kind {
-      KIND_UNSPECIFIED = 0;
-      KIND_FAVICON = 1;
-      KIND_TOUCH = 2;
-    }
-    string url = 1;
-    Kind kind = 2;
-    // Edge lengths in pixels.
-    repeated uint32 sizes = 3;
-  }
   string url = 1;
   string title = 2;
   bool loading = 3;
@@ -208,17 +192,31 @@ message TabState {
   bool fullscreen = 8;
   double zoom = 9;
   string hovered_link = 10;
-  repeated Icon icons = 11;
-  bool audible = 12;
-  bool muted = 13;
-  Playback playback = 14;
-  bool captures_camera = 15;
-  bool captures_microphone = 16;
-  bool captures_screen = 17;
+  bool audible = 11;
+  bool muted = 12;
+  Playback playback = 13;
+  bool captures_camera = 14;
+  bool captures_microphone = 15;
+  bool captures_screen = 16;
   // Requests of the page that filter lists kept back.
-  uint32 blocked = 18;
+  uint32 blocked = 17;
   // Windows that the page asked for without the person asking the page.
-  uint32 blocked_popups = 19;
+  uint32 blocked_popups = 18;
+}
+
+message TabIcons {
+  message Icon {
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      KIND_FAVICON = 1;
+      KIND_TOUCH = 2;
+    }
+    string url = 1;
+    Kind kind = 2;
+    // Edge lengths in pixels.
+    repeated uint32 sizes = 3;
+  }
+  repeated Icon icons = 1;
 }
 
 message TabSecurity {
@@ -252,6 +250,7 @@ message TabChanged {
   TabState state = 2;
   TabSecurity security = 3;
   TabHistory history = 4;
+  TabIcons icons = 5;
 }
 
 message TabSaved {
@@ -279,15 +278,13 @@ message NavigationFinished {
   int64 navigation = 2;
   string url = 3;
   bool same_document = 4;
-  // False when the page stays, as for a download.
-  bool committed = 5;
   // Code of //net/base/net_error_list.h; zero without an error.
-  int32 error = 6;
-  Cause cause = 7;
+  int32 error = 5;
+  Cause cause = 6;
   // Every address on the way, the last one being `url`.
-  repeated string redirects = 8;
+  repeated string redirects = 7;
   // Whether histories list the visit.
-  bool listed = 9;
+  bool listed = 8;
 }
 
 message FindResult {
@@ -297,11 +294,6 @@ message FindResult {
   uint32 active = 3;
   // More counts of the same search may follow a result that is not final.
   bool final = 4;
-}
-
-// No page wanted the key, so that it may be a shortcut of the host.
-message KeyUnhandled {
-  uint32 serial = 1;
 }
 
 // A panel beside the pages of a window, which an extension fills. Closing the view closes the panel.

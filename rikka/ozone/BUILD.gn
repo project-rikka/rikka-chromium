@@ -1,15 +1,3 @@
-# How a key event remembers the host's serial on its way through Chromium.
-source_set("key_serial") {
-  sources = [
-    "key_serial.cc",
-    "key_serial.h",
-  ]
-  deps = [
-    "//base",
-    "//ui/events",
-  ]
-}
-
 source_set("ozone") {
   sources = [
     # //ui/ozone/common has them only for the platforms of Chromium itself.
@@ -56,7 +44,6 @@ source_set("ozone") {
   ]
 
   deps = [
-    ":key_serial",
     "//base",
     "//build/config/linux/libdrm",
     "//components/viz/common/resources:shared_image_format",

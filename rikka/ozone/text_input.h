@@ -22,7 +22,6 @@ class TextInput : public ui::LinuxInputMethodContext {
 
   void Compose(const engine::Compose& compose);
   void Commit(const engine::CommitText& commit);
-  void DeleteSurrounding(const engine::DeleteSurroundingText& deletion);
 
   // ui::LinuxInputMethodContext:
   bool DispatchKeyEvent(const ui::KeyEvent& key_event) override;

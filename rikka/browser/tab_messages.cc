@@ -28,6 +28,7 @@
 #include "rikka/browser/saved_tab.h"
 #include "rikka/browser/tab_page.h"
 #include "rikka/browser/tab_status.h"
+#include "rikka/channel/host_connection.h"
 #include "services/media_session/public/mojom/media_session.mojom.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "ui/base/page_transition_types.h"
@@ -48,6 +49,9 @@ GURL ToUrl(const std::string& url) {
 void OpenTab(const engine::OpenTab& request) {
   HostedWindow* window = HostedWindow::Open(request.window_key(), request.incognito());
   if (!window) {
+    engine::FromEngine message;
+    message.mutable_tab_refused()->set_request(request.request());
+    HostConnection::Get().Send(message);
     return;
   }
   TabStripModel& strip = *window->browser().GetTabStripModel();
@@ -238,11 +242,6 @@ void HandleTabMessage(const engine::ToEngine& message) {
   switch (message.message_case()) {
     case engine::ToEngine::kOpenTab:
       OpenTab(message.open_tab());
-      break;
-    case engine::ToEngine::kCloseWindow:
-      if (HostedWindow* window = HostedWindow::Find(message.close_window().window())) {
-        window->Close();
-      }
       break;
     case engine::ToEngine::kCloseTab:
       With(message.close_tab().tab(),

@@ -68,7 +68,6 @@ class TabPage {
 
   // Says that the tab is there, and then how its page is. The request is the host's that the tab answers, if any.
   void Announce(int index, bool active, uint32_t request);
-  void SendMoved(int index) const;
   void SendActivated() const;
 
  private:

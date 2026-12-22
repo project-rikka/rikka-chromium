@@ -157,8 +157,6 @@ void Canvas::OnSwapBuffers(SwapBuffersCallback swap_ack_callback, gfx::FrameData
   engine::FromSurface message;
   engine::SurfaceFrame* frame = message.mutable_frame();
   frame->set_buffer(buffers_[buffer]->id());
-  frame->mutable_crop()->set_width(static_cast<uint32_t>(size_.width()));
-  frame->mutable_crop()->set_height(static_cast<uint32_t>(size_.height()));
   frame->mutable_damage()->set_x(damage_.x());
   frame->mutable_damage()->set_y(damage_.y());
   frame->mutable_damage()->set_width(static_cast<uint32_t>(damage_.width()));

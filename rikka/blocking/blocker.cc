@@ -61,6 +61,8 @@ void Blocker::Handle(const engine::ToEngine& message, Packet& packet) {
     const engine::ConfigureBlocking& wanted = message.configure_blocking();
     enabled_ = wanted.enabled();
     allowed_sites_ = {wanted.allowed_sites().begin(), wanted.allowed_sites().end()};
+    allowed_incognito_sites_ = {wanted.allowed_incognito_sites().begin(),
+                                wanted.allowed_incognito_sites().end()};
   }
 }
 
@@ -85,8 +87,13 @@ void Blocker::OnCompiled(uint32_t generation, scoped_refptr<Rules> rules) {
   rules_.swap(rules);
 }
 
-bool Blocker::AppliesTo(const url::Origin& top) const {
-  return enabled_ && !allowed_sites_.contains(SiteOf(top));
+bool Blocker::AppliesTo(const url::Origin& top, bool incognito) const {
+  if (!enabled_) {
+    return false;
+  }
+  const std::string site = SiteOf(top);
+  return !allowed_sites_.contains(site) &&
+         !(incognito && allowed_incognito_sites_.contains(site));
 }
 
 scoped_refptr<Rules> Blocker::rules() const {

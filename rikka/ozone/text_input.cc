@@ -6,7 +6,6 @@
 #include "rikka/ozone/view_registry.h"
 #include "ui/base/ime/composition_text.h"
 #include "ui/base/ime/ime_text_span.h"
-#include "ui/base/ime/text_input_flags.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/range/range.h"
@@ -105,10 +104,6 @@ void TextInput::Commit(const engine::CommitText& commit) {
   delegate_->OnCommit(base::UTF8ToUTF16(commit.text()));
 }
 
-void TextInput::DeleteSurrounding(const engine::DeleteSurroundingText& deletion) {
-  delegate_->OnDeleteSurroundingText(deletion.before(), deletion.after());
-}
-
 bool TextInput::DispatchKeyEvent(const ui::KeyEvent& key_event) {
   return false;
 }
@@ -137,24 +132,10 @@ void TextInput::SetCursorLocation(const gfx::Rect& rect) {
 void TextInput::SetSurroundingText(const std::u16string& text,
                                    const gfx::Range& text_range,
                                    const gfx::Range& composition_range,
-                                   const gfx::Range& selection_range) {
-  if (!selection_range.IsValid() || !text_range.Contains(selection_range)) {
-    return;
-  }
-  engine::FromEngine message;
-  engine::SurroundingTextChanged* changed = message.mutable_surrounding_text_changed();
-  changed->set_view(static_cast<uint32_t>(widget_));
-  changed->set_text(base::UTF16ToUTF8(text));
-  changed->set_selection_start(
-      static_cast<uint32_t>(selection_range.GetMin() - text_range.GetMin()));
-  changed->set_selection_end(
-      static_cast<uint32_t>(selection_range.GetMax() - text_range.GetMin()));
-  HostConnection::Get().Send(message);
-}
+                                   const gfx::Range& selection_range) {}
 
 void TextInput::Reset() {
   composing_ = false;
-  // The host drops its composition when it hears of the input anew.
   SendState(attributes_);
 }
 
@@ -175,10 +156,6 @@ void TextInput::SendState(const TextInputClientAttributes& attributes) {
   engine::TextInputChanged* changed = message.mutable_text_input_changed();
   changed->set_view(static_cast<uint32_t>(widget_));
   changed->set_type(ToMessage(attributes.input_type));
-  changed->set_spellcheck(!(attributes.flags & ui::TEXT_INPUT_FLAG_SPELLCHECK_OFF));
-  changed->set_capitalize(attributes.flags & (ui::TEXT_INPUT_FLAG_AUTOCAPITALIZE_CHARACTERS |
-                                              ui::TEXT_INPUT_FLAG_AUTOCAPITALIZE_WORDS |
-                                              ui::TEXT_INPUT_FLAG_AUTOCAPITALIZE_SENTENCES));
   changed->set_sensitive(!attributes.should_do_learning);
   HostConnection::Get().Send(message);
 }

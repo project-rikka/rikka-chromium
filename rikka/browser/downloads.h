@@ -18,7 +18,6 @@ class Downloads : public content::DownloadManager::Observer, public download::Do
   ~Downloads() override;
 
   // Downloads the address as if the page of the tab linked to it.
-  static void Start(const engine::StartDownload& request);
 
   void Command(const engine::CommandDownload& request);
 

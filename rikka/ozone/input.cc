@@ -1,6 +1,5 @@
 #include "rikka/ozone/input.h"
 
-#include "rikka/ozone/key_serial.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/gesture_event_details.h"
@@ -31,23 +30,9 @@ int ToButtonFlag(engine::PointerEvent::Button button) {
       return ui::EF_MIDDLE_MOUSE_BUTTON;
     case engine::PointerEvent::BUTTON_SECONDARY:
       return ui::EF_RIGHT_MOUSE_BUTTON;
-    case engine::PointerEvent::BUTTON_BACK:
-      return ui::EF_BACK_MOUSE_BUTTON;
-    case engine::PointerEvent::BUTTON_FORWARD:
-      return ui::EF_FORWARD_MOUSE_BUTTON;
     default:
       return 0;
   }
-}
-
-ui::PointerDetails ToDetails(const engine::PointerEvent& event) {
-  if (!event.has_pen()) {
-    return ui::PointerDetails(ui::EventPointerType::kMouse, ui::kPointerIdMouse);
-  }
-  const engine::PointerEvent::Pen& pen = event.pen();
-  return ui::PointerDetails(
-      pen.eraser() ? ui::EventPointerType::kEraser : ui::EventPointerType::kPen,
-      ui::kPointerIdMouse, 0, 0, pen.pressure(), pen.twist(), pen.tilt_x(), pen.tilt_y());
 }
 
 // Shortcuts follow the letters of the layout; everything else keeps its place on the keyboard.
@@ -70,10 +55,7 @@ int ToEventFlags(const engine::Modifiers& modifiers) {
   return (modifiers.shift() ? ui::EF_SHIFT_DOWN : 0) |
          (modifiers.control() ? ui::EF_CONTROL_DOWN : 0) |
          (modifiers.alt() ? ui::EF_ALT_DOWN : 0) |
-         (modifiers.logo() ? ui::EF_COMMAND_DOWN : 0) |
-         (modifiers.alt_graph() ? ui::EF_ALTGR_DOWN : 0) |
-         (modifiers.caps_lock() ? ui::EF_CAPS_LOCK_ON : 0) |
-         (modifiers.num_lock() ? ui::EF_NUM_LOCK_ON : 0);
+         (modifiers.logo() ? ui::EF_COMMAND_DOWN : 0);
 }
 
 base::TimeTicks ToTimeTicks(uint64_t nanoseconds) {
@@ -109,7 +91,8 @@ std::unique_ptr<ui::Event> PointerState::Translate(const engine::PointerEvent& e
   const gfx::PointF position = ToPoint(event.position());
   position_ = position;
   auto translated = std::make_unique<ui::MouseEvent>(
-      type, position, position, ToTimeTicks(event.time()), flags, changed, ToDetails(event));
+      type, position, position, ToTimeTicks(event.time()), flags, changed,
+      ui::PointerDetails(ui::EventPointerType::kMouse, ui::kPointerIdMouse));
   if (event.kind() == engine::PointerEvent::KIND_RELATIVE) {
     ui::MouseEvent::DispatcherApi(translated.get())
         .set_movement(gfx::Vector2dF(event.delta().x(), event.delta().y()));
@@ -129,33 +112,6 @@ std::vector<std::unique_ptr<ui::Event>> PointerState::ReleaseAll() {
     }
   }
   return released;
-}
-
-std::unique_ptr<ui::Event> Translate(const engine::TouchEvent& event) {
-  ui::EventType type;
-  switch (event.kind()) {
-    case engine::TouchEvent::KIND_PRESS:
-      type = ui::EventType::kTouchPressed;
-      break;
-    case engine::TouchEvent::KIND_MOVE:
-      type = ui::EventType::kTouchMoved;
-      break;
-    case engine::TouchEvent::KIND_RELEASE:
-      type = ui::EventType::kTouchReleased;
-      break;
-    case engine::TouchEvent::KIND_CANCEL:
-      type = ui::EventType::kTouchCancelled;
-      break;
-    default:
-      return nullptr;
-  }
-  const gfx::PointF position = ToPoint(event.position());
-  return std::make_unique<ui::TouchEvent>(
-      type, position, position, ToTimeTicks(event.time()),
-      ui::PointerDetails(ui::EventPointerType::kTouch,
-                         static_cast<ui::PointerId>(event.finger()), event.radius().x(),
-                         event.radius().y(), event.pressure()),
-      ToEventFlags(event.modifiers()));
 }
 
 std::unique_ptr<ui::Event> Translate(const engine::WheelEvent& event) {
@@ -220,11 +176,9 @@ std::unique_ptr<ui::Event> Translate(const engine::KeyEvent& event) {
       ui::KeycodeConverter::EvdevCodeToDomCode(static_cast<int>(event.code()));
   const ui::DomKey key = ui::KeycodeConverter::KeyStringToDomKey(event.key());
   const int flags = ToEventFlags(event.modifiers()) | (event.repeat() ? ui::EF_IS_REPEAT : 0);
-  auto translated = std::make_unique<ui::KeyEvent>(
+  return std::make_unique<ui::KeyEvent>(
       event.pressed() ? ui::EventType::kKeyPressed : ui::EventType::kKeyReleased,
       ToKeyboardCode(key, code), code, flags, key, ToTimeTicks(event.time()));
-  AttachKeySerial(*translated, event.serial());
-  return translated;
 }
 
 }  // namespace rikka

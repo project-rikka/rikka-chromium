@@ -29,7 +29,6 @@
 #include "rikka/browser/tab_page.h"
 #include "rikka/browser/tab_status.h"
 #include "rikka/channel/host_connection.h"
-#include "rikka/ozone/key_serial.h"
 #include "rikka/protocol/engine.pb.h"
 #include "ui/aura/window.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -167,7 +166,6 @@ TabPage* HostedWindow::ActivePage() const {
 void HostedWindow::AddPage(tabs::TabInterface& tab, int index, bool active) {
   if (auto moving = MovingPages().extract(&tab)) {
     moving.mapped()->EnterWindow(*browser_);
-    moving.mapped()->SendMoved(index);
     pages_.insert(std::move(moving));
     return;
   }
@@ -194,13 +192,6 @@ void HostedWindow::OnTabStripModelChanged(TabStripModel* tab_strip_model,
         }
       }
       break;
-    case TabStripModelChange::kMoved: {
-      auto moved = pages_.find(change.GetMove()->tab);
-      if (moved != pages_.end()) {
-        moved->second->SendMoved(change.GetMove()->to_index);
-      }
-      break;
-    }
     case TabStripModelChange::kReplaced: {
       auto replaced = pages_.find(change.GetReplace()->tab);
       if (replaced != pages_.end()) {
@@ -208,6 +199,7 @@ void HostedWindow::OnTabStripModelChanged(TabStripModel* tab_strip_model,
       }
       break;
     }
+    case TabStripModelChange::kMoved:
     case TabStripModelChange::kSelectionOnly:
       break;
   }
@@ -225,7 +217,9 @@ void HostedWindow::OnTabChangedAt(tabs::TabInterface* tab, TabChangeType change_
   auto changed = pages_.find(tab);
   if (changed != pages_.end()) {
     changed->second->status().SendState();
-    extensions_->Update();
+    if (tab == browser_->GetTabStripModel()->GetActiveTab()) {
+      extensions_->Update();
+    }
   }
 }
 
@@ -472,17 +466,8 @@ content::KeyboardEventProcessingResult HostedWindow::PreHandleKeyboardEvent(
 }
 
 bool HostedWindow::HandleKeyboardEvent(const input::NativeWebKeyboardEvent& event) {
-  if (event.GetType() != blink::WebInputEvent::Type::kRawKeyDown || !event.os_event) {
-    return false;
-  }
-  const std::optional<uint32_t> serial = KeySerialOf(*event.os_event);
-  if (!serial) {
-    return false;
-  }
-  engine::FromEngine message;
-  message.mutable_key_unhandled()->set_serial(*serial);
-  HostConnection::Get().Send(message);
-  return true;
+  // The host kept its own shortcuts from the page.
+  return false;
 }
 
 std::unique_ptr<FindBar> HostedWindow::CreateFindBar() {

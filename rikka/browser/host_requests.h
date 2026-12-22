@@ -32,6 +32,7 @@ class HostRequest {
 
   // Zero for a request that waits for nothing.
   uint32_t id_ = 0;
+  int32_t tab_ = 0;
 };
 
 }  // namespace rikka

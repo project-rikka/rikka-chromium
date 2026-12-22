@@ -4,9 +4,14 @@
 #include <string>
 #include <utility>
 
+#include "base/functional/bind.h"
+#include "base/task/sequenced_task_runner.h"
+#include "base/task/thread_pool.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/render_frame_host.h"
 #include "mojo/public/cpp/bindings/associated_remote.h"
+#include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "rikka/blocking/blocker.h"
@@ -50,16 +55,27 @@ void PageRules::ReadyToCommitNavigation(content::NavigationHandle* navigation) {
   }
   content::RenderFrameHost* frame = navigation->GetRenderFrameHost();
   content::RenderFrameHost* top = frame->GetOutermostMainFrame();
-  if (!Blocker::Get().AppliesTo(frame == top ? url::Origin::Create(url)
-                                             : top->GetLastCommittedOrigin())) {
+  if (!Blocker::Get().AppliesTo(
+          frame == top ? url::Origin::Create(url) : top->GetLastCommittedOrigin(),
+          frame->GetBrowserContext()->IsOffTheRecord())) {
     return;
   }
   Rules::Page page = rules->PageRules(url.spec());
   mojo::PendingRemote<mojom::GenericRules> generic;
   if (page.exceptions) {
-    mojo::MakeSelfOwnedReceiver(
-        std::make_unique<DocumentRules>(rules, std::move(*page.exceptions)),
-        generic.InitWithNewPipeAndPassReceiver());
+    // How often it is asked is up to the page, so that it answers away from the UI thread.
+    base::ThreadPool::CreateSequencedTaskRunner({base::TaskPriority::USER_VISIBLE})
+        ->PostTask(FROM_HERE,
+                   base::BindOnce(
+                       [](scoped_refptr<Rules> rules, std::string exceptions,
+                          mojo::PendingReceiver<mojom::GenericRules> receiver) {
+                         mojo::MakeSelfOwnedReceiver(
+                             std::make_unique<DocumentRules>(std::move(rules),
+                                                             std::move(exceptions)),
+                             std::move(receiver));
+                       },
+                       rules, std::move(*page.exceptions),
+                       generic.InitWithNewPipeAndPassReceiver()));
   }
   mojo::AssociatedRemote<mojom::PageFilter> filter;
   frame->GetRemoteAssociatedInterfaces()->GetInterface(&filter);

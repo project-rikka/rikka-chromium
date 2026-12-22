@@ -38,24 +38,12 @@ message SurfaceBufferDropped {
   uint32 buffer = 1;
 }
 
-message ColorSpace {
-  // Code points of ITU-T H.273.
-  uint32 primaries = 1;
-  uint32 transfer = 2;
-  uint32 matrix = 3;
-  bool full_range = 4;
-}
-
 message SurfaceFrame {
   uint32 frame = 1;
   uint32 buffer = 2;
-  // Part of the buffer that covers the view.
-  Rect crop = 3;
-  Rect damage = 4;
-  bool opaque = 5;
-  ColorSpace color_space = 6;
+  Rect damage = 3;
   // Sync file to wait for before reading the buffer.
-  optional uint32 fence_fd = 7;
+  optional uint32 fence_fd = 4;
 }
 
 message FromSurface {

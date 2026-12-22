@@ -1,10 +1,10 @@
 #include "rikka/browser/page_scripts.h"
 
-#include <set>
 #include <string>
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
 #include "base/no_destructor.h"
 #include "content/public/browser/navigation_handle.h"
@@ -24,13 +24,6 @@
 namespace rikka {
 
 namespace {
-
-using PostCallback = mojom::PageMessages::PostCallback;
-
-std::map<uint32_t, PostCallback>& Waiting() {
-  static base::NoDestructor<std::map<uint32_t, PostCallback>> waiting;
-  return *waiting;
-}
 
 mojom::PageContentPtr FromMessage(const engine::UserContent& message) {
   auto content = mojom::PageContent::New();
@@ -81,10 +74,18 @@ class PageScripts::Frame : public mojom::PageMessages {
 
   void Forget() {
     receiver_.reset();
-    for (uint32_t message : waiting_) {
-      Waiting().erase(message);
+    for (const auto& [message, callback] : waiting_) {
+      Asking().erase(message);
     }
     waiting_.clear();
+  }
+
+  static void Deliver(const engine::AnswerScript& answer) {
+    // The document may have left while the answer was on its way.
+    if (auto asking = Asking().extract(answer.message())) {
+      auto waiting = asking.mapped()->waiting_.extract(answer.message());
+      std::move(waiting.mapped()).Run(!answer.failed(), answer.answer());
+    }
   }
 
   // mojom::PageMessages:
@@ -98,8 +99,8 @@ class PageScripts::Frame : public mojom::PageMessages {
     if (replies) {
       static uint32_t last = 0;
       said->set_message(++last);
-      waiting_.insert(last);
-      Waiting().emplace(last, std::move(callback));
+      Asking().emplace(last, this);
+      waiting_.emplace(last, std::move(callback));
     } else {
       std::move(callback).Run(true, std::string());
     }
@@ -111,12 +112,18 @@ class PageScripts::Frame : public mojom::PageMessages {
   }
 
  private:
+  // Whose document waits for the answer to a message.
+  static std::map<uint32_t, raw_ptr<Frame>>& Asking() {
+    static base::NoDestructor<std::map<uint32_t, raw_ptr<Frame>>> asking;
+    return *asking;
+  }
+
   const int32_t tab_;
   const raw_ref<content::RenderFrameHost> frame_;
   mojo::AssociatedRemote<mojom::PageScripts> scripts_;
   mojo::AssociatedReceiver<mojom::PageMessages> receiver_{this};
   // The messages of the present document that the host did not answer.
-  std::set<uint32_t> waiting_;
+  std::map<uint32_t, PostCallback> waiting_;
 };
 
 PageScripts::PageScripts(int32_t tab, content::WebContents& contents, mojom::PageContentPtr content)
@@ -126,9 +133,7 @@ PageScripts::~PageScripts() = default;
 
 // static
 void PageScripts::Deliver(const engine::AnswerScript& answer) {
-  if (auto waiting = Waiting().extract(answer.message())) {
-    std::move(waiting.mapped()).Run(!answer.failed(), answer.answer());
-  }
+  Frame::Deliver(answer);
 }
 
 void PageScripts::SetContent(const engine::UserContent& message) {

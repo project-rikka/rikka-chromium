@@ -69,8 +69,6 @@ View::View(ViewRegistry& views,
   opened->set_kind(ToMessage(properties.type));
   opened->set_parent(static_cast<uint32_t>(properties.parent_widget));
   ToMessage(bounds_, *opened->mutable_bounds());
-  opened->set_activatable(properties.activatable);
-  opened->set_translucent(properties.opacity == ui::PlatformWindowOpacity::kTranslucentWindow);
   HostConnection::Get().Send(message);
 
   delegate_->OnAcceleratedWidgetAvailable(widget_);
@@ -154,10 +152,6 @@ void View::ReleaseButtons() {
       return;
     }
   }
-}
-
-void View::HandleTouch(const engine::TouchEvent& event) {
-  Dispatch(Translate(event));
 }
 
 void View::HandleWheel(const engine::WheelEvent& event) {

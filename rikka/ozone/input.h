@@ -31,7 +31,6 @@ class PointerState {
   gfx::PointF position_;
 };
 
-std::unique_ptr<ui::Event> Translate(const engine::TouchEvent& event);
 std::unique_ptr<ui::Event> Translate(const engine::WheelEvent& event);
 std::unique_ptr<ui::Event> Translate(const engine::TouchpadScrollEvent& event);
 std::unique_ptr<ui::Event> Translate(const engine::TouchpadPinchEvent& event);

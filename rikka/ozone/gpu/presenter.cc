@@ -9,57 +9,14 @@
 #include "base/logging.h"
 #include "base/posix/eintr_wrapper.h"
 #include "rikka/ozone/gpu/pixmap.h"
-#include "ui/gfx/color_space.h"
 #include "ui/gfx/frame_data.h"
-#include "ui/gfx/geometry/rect_conversions.h"
-#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/linux/drm_util_linux.h"
 #include "ui/gfx/swap_result.h"
 
 namespace rikka {
 
 namespace {
-
-// Code points of ITU-T H.273.
-constexpr uint32_t kPrimariesBt709 = 1;
-constexpr uint32_t kPrimariesBt2020 = 9;
-constexpr uint32_t kPrimariesDisplayP3 = 12;
-constexpr uint32_t kTransferLinear = 8;
-constexpr uint32_t kTransferSrgb = 13;
-constexpr uint32_t kTransferPq = 16;
-constexpr uint32_t kTransferHlg = 18;
-constexpr uint32_t kMatrixIdentity = 0;
-
-void ToMessage(const gfx::ColorSpace& color_space, engine::ColorSpace& message) {
-  switch (color_space.GetPrimaryID()) {
-    case gfx::ColorSpace::PrimaryID::BT2020:
-      message.set_primaries(kPrimariesBt2020);
-      break;
-    case gfx::ColorSpace::PrimaryID::P3:
-      message.set_primaries(kPrimariesDisplayP3);
-      break;
-    default:
-      message.set_primaries(kPrimariesBt709);
-      break;
-  }
-  switch (color_space.GetTransferID()) {
-    case gfx::ColorSpace::TransferID::LINEAR:
-    case gfx::ColorSpace::TransferID::LINEAR_HDR:
-      message.set_transfer(kTransferLinear);
-      break;
-    case gfx::ColorSpace::TransferID::PQ:
-      message.set_transfer(kTransferPq);
-      break;
-    case gfx::ColorSpace::TransferID::HLG:
-      message.set_transfer(kTransferHlg);
-      break;
-    default:
-      message.set_transfer(kTransferSrgb);
-      break;
-  }
-  message.set_matrix(kMatrixIdentity);
-  message.set_full_range(true);
-}
 
 void ToMessage(const gfx::Rect& rect, engine::Rect& message) {
   message.set_x(rect.x());
@@ -119,15 +76,8 @@ void Presenter::Present(SwapCompletionCallback completion_callback,
 
   engine::FromSurface message;
   engine::SurfaceFrame* frame = message.mutable_frame();
-  const gfx::Size size = plane->pixmap->GetBufferSize();
   frame->set_buffer(plane->pixmap->id());
-  ToMessage(gfx::ToNearestRect(gfx::ScaleRect(plane->data.crop_rect,
-                                              static_cast<float>(size.width()),
-                                              static_cast<float>(size.height()))),
-            *frame->mutable_crop());
   ToMessage(plane->data.damage_rect, *frame->mutable_damage());
-  frame->set_opaque(!plane->data.enable_blend);
-  ToMessage(plane->data.color_space, *frame->mutable_color_space());
 
   surface_.Show(std::move(message), std::move(plane->fence),
                 base::BindOnce(

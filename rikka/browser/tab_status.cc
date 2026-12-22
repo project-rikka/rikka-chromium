@@ -75,6 +75,7 @@ TabStatus::TabStatus(int32_t tab, content::WebContents& contents)
   SendState();
   SendSecurity();
   SendHistory();
+  SendIcons();
 }
 
 TabStatus::~TabStatus() {
@@ -112,6 +113,12 @@ void TabStatus::SendHistory() {
            [&](engine::TabChanged& changed) { *changed.mutable_history() = history; });
 }
 
+void TabStatus::SendIcons() {
+  const engine::TabIcons icons = Icons();
+  SendPart(icons, sent_icons_,
+           [&](engine::TabChanged& changed) { *changed.mutable_icons() = icons; });
+}
+
 engine::TabState TabStatus::State() const {
   content::WebContents& page = *web_contents();
   engine::TabState state;
@@ -126,19 +133,6 @@ engine::TabState TabStatus::State() const {
   const zoom::ZoomController* zoom = zoom::ZoomController::FromWebContents(web_contents());
   state.set_zoom(zoom ? blink::ZoomLevelToZoomFactor(zoom->GetZoomLevel()) : 1);
   state.set_hovered_link(hovered_link_);
-  for (const blink::mojom::FaviconURLPtr& candidate : page.GetFaviconURLs()) {
-    if (candidate->icon_type == blink::mojom::FaviconIconType::kInvalid) {
-      continue;
-    }
-    engine::TabState::Icon* icon = state.add_icons();
-    icon->set_url(candidate->icon_url.spec());
-    icon->set_kind(candidate->icon_type == blink::mojom::FaviconIconType::kFavicon
-                       ? engine::TabState::Icon::KIND_FAVICON
-                       : engine::TabState::Icon::KIND_TOUCH);
-    for (const gfx::Size& size : candidate->icon_sizes) {
-      icon->add_sizes(static_cast<uint32_t>(std::max(size.width(), size.height())));
-    }
-  }
   state.set_audible(page.IsCurrentlyAudible());
   state.set_muted(page.IsAudioMuted());
   state.set_playback(playback_);
@@ -154,6 +148,24 @@ engine::TabState TabStatus::State() const {
                             capture_->IsCapturingWindow(web_contents()) ||
                             capture_->IsCapturingDisplay(web_contents()));
   return state;
+}
+
+engine::TabIcons TabStatus::Icons() const {
+  engine::TabIcons icons;
+  for (const blink::mojom::FaviconURLPtr& candidate : web_contents()->GetFaviconURLs()) {
+    if (candidate->icon_type == blink::mojom::FaviconIconType::kInvalid) {
+      continue;
+    }
+    engine::TabIcons::Icon* icon = icons.add_icons();
+    icon->set_url(candidate->icon_url.spec());
+    icon->set_kind(candidate->icon_type == blink::mojom::FaviconIconType::kFavicon
+                       ? engine::TabIcons::Icon::KIND_FAVICON
+                       : engine::TabIcons::Icon::KIND_TOUCH);
+    for (const gfx::Size& size : candidate->icon_sizes) {
+      icon->add_sizes(static_cast<uint32_t>(std::max(size.width(), size.height())));
+    }
+  }
+  return icons;
 }
 
 engine::TabSecurity TabStatus::Security() const {
@@ -253,6 +265,7 @@ void TabStatus::DidFinishNavigation(content::NavigationHandle* navigation) {
   SendState();
   SendSecurity();
   SendHistory();
+  SendIcons();
 
   engine::FromEngine message;
   engine::NavigationFinished* finished = message.mutable_navigation_finished();
@@ -260,7 +273,6 @@ void TabStatus::DidFinishNavigation(content::NavigationHandle* navigation) {
   finished->set_navigation(navigation->GetNavigationId());
   finished->set_url(navigation->GetURL().spec());
   finished->set_same_document(navigation->IsSameDocument());
-  finished->set_committed(navigation->HasCommitted());
   finished->set_error(navigation->GetNetErrorCode());
   finished->set_cause(CauseOf(*navigation));
   for (const GURL& url : navigation->GetRedirectChain()) {
@@ -323,7 +335,7 @@ void TabStatus::DidToggleFullscreenModeForTab(bool entered_fullscreen, bool will
 void TabStatus::DidUpdateFaviconURL(content::RenderFrameHost* frame,
                                     const std::vector<blink::mojom::FaviconURLPtr>& candidates,
                                     blink::mojom::FaviconUpdateReason reason) {
-  SendState();
+  SendIcons();
 }
 
 void TabStatus::MediaSessionCreated(content::MediaSession* session) {

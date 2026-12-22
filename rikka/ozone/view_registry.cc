@@ -73,11 +73,6 @@ void ViewRegistry::Handle(const engine::ToEngine& message, Packet& packet) {
         view->HandlePointer(message.pointer());
       }
       break;
-    case engine::ToEngine::kTouch:
-      if (View* view = Find(message.touch().view())) {
-        view->HandleTouch(message.touch());
-      }
-      break;
     case engine::ToEngine::kWheel:
       if (View* view = Find(message.wheel().view())) {
         view->HandleWheel(message.wheel());
@@ -106,11 +101,6 @@ void ViewRegistry::Handle(const engine::ToEngine& message, Packet& packet) {
     case engine::ToEngine::kCommitText:
       if (TextInput* input = FindTextInput(message.commit_text().view())) {
         input->Commit(message.commit_text());
-      }
-      break;
-    case engine::ToEngine::kDeleteSurroundingText:
-      if (TextInput* input = FindTextInput(message.delete_surrounding_text().view())) {
-        input->DeleteSurrounding(message.delete_surrounding_text());
       }
       break;
     case engine::ToEngine::kDragEntered:
