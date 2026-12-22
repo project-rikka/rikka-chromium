@@ -64,9 +64,6 @@ webnn_use_tflite = false
 enable_openxr = false
 enable_vr = false
 
-enable_pdf_ink2 = false
-enable_pdf_save_to_drive = false
-enable_pdf_translation = false
 pdf_enable_xfa = false
 pdf_use_agg = false
 

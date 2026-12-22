@@ -141,8 +141,10 @@ def objects_of(shard, shards):
 
 def build(targets, minutes=None):
     """Builds the targets and returns whether they were finished within the given minutes."""
-    command = ["third_party/siso/cipd/siso", "ninja", "-offline", "-C", BUILD, *targets]
-    print("+", *command[:5], f"({len(targets)} targets)", flush=True)
+    # -k 0 goes on past failures, so that one run shows them all.
+    options = ["ninja", "-offline", "-k", "0", "-C", BUILD]
+    command = ["third_party/siso/cipd/siso", *options, *targets]
+    print("+ siso", *options, f"({len(targets)} targets)", flush=True)
     started = time.monotonic()
     process = subprocess.Popen(command, cwd=SOURCE)
     try:
