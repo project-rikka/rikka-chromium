@@ -1,0 +1,28 @@
+name: finish
+description: Links the engine, packs it and tries the package out.
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: python3 tools/engine.py link
+    - shell: bash
+      run: python3 tools/engine.py pack "$RUNNER_TEMP/rikka-chromium.tar.zst"
+    - uses: actions/upload-artifact@v7
+      with:
+        name: rikka-chromium
+        path: ${{ runner.temp }}/rikka-chromium.tar.zst
+        compression-level: 0
+        retention-days: 14
+    - shell: bash
+      run: bash tools/smoke.sh /home/runner/engine/package/rikka-chromium
+    - name: Drive the engine as a host does
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/python"
+        source "$RUNNER_TEMP/python/bin/activate"
+        pip install --quiet grpcio-tools
+        mkdir "$RUNNER_TEMP/protocol"
+        python -m grpc_tools.protoc --proto_path=. --python_out="$RUNNER_TEMP/protocol" rikka/protocol/*.proto
+        RIKKA_ENGINE=/home/runner/engine/package/rikka-chromium PYTHONPATH="$RUNNER_TEMP/protocol" \
+          python tests/engine_test.py

@@ -12,6 +12,10 @@ source_set("key_serial") {
 
 source_set("ozone") {
   sources = [
+    # //ui/ozone/common has them only for the platforms of Chromium itself.
+    "//ui/ozone/common/native_pixmap_egl_binding.cc",
+    "//ui/ozone/common/native_pixmap_egl_binding.h",
+
     "client_native_pixmap_factory.cc",
     "gpu/canvas.cc",
     "gpu/canvas.h",

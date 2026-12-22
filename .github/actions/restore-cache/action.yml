@@ -1,9 +1,9 @@
 name: restore-cache
-description: Takes over the compiler cache that an earlier run left under a name.
+description: Takes over the compiler caches that earlier runs left under names.
 
 inputs:
-  name:
-    description: Name of the cache.
+  names:
+    description: Names of the caches, separated by spaces.
     required: true
 
 runs:
@@ -11,14 +11,16 @@ runs:
   steps:
     - shell: bash
       env:
-        NAME: ccache-${{ inputs.name }}
+        NAMES: ${{ inputs.names }}
       run: |
-        run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=1" \
-          --jq '.artifacts[] | select(.expired | not) | .workflow_run.id')"
         mkdir -p /home/runner/engine/ccache
-        if [[ -n "$run" ]]; then
-          gh run download "$run" --name "$NAME" --dir "$RUNNER_TEMP/previous"
-          tar --extract --file "$RUNNER_TEMP/previous/ccache.tar" --directory /home/runner/engine/ccache
-          rm -r "$RUNNER_TEMP/previous"
-        fi
+        for name in $NAMES; do
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ccache-$name&per_page=1" \
+            --jq '.artifacts[] | select(.expired | not) | .workflow_run.id')"
+          if [[ -n "$run" ]]; then
+            gh run download "$run" --name "ccache-$name" --dir "$RUNNER_TEMP/previous"
+            tar --extract --file "$RUNNER_TEMP/previous/ccache.tar" --directory /home/runner/engine/ccache
+            rm -r "$RUNNER_TEMP/previous"
+          fi
+        done
         ccache --zero-stats

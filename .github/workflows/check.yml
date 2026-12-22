@@ -1,10 +1,11 @@
 name: check
 
-# Compiles Rikka's part alone, over the source that the last build of main prepared.
+# Builds a branch on one runner, over the source that the last build of main prepared and the caches of all builds.
+# That is quick as long as the branch changes few objects; `build` spreads larger changes over many runners.
 on:
   push:
     branches-ignore: [main]
-    paths: [rikka/**, patches/**, args.gn, .github/workflows/check.yml]
+    paths-ignore: [LICENSE]
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ env:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/runner
@@ -37,12 +38,10 @@ jobs:
       - run: python3 tools/engine.py configure
       - uses: ./.github/actions/restore-cache
         with:
-          name: source
-      - uses: ./.github/actions/restore-cache
-        with:
-          name: check
+          names: source 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 check
       - id: check
         run: python3 tools/engine.py check
+      - uses: ./.github/actions/finish
       - uses: ./.github/actions/save-cache
         if: always() && steps.check.outcome != 'skipped'
         with:
