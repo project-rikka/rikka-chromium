@@ -88,7 +88,7 @@ def configure(_):
     build = SOURCE / BUILD
     build.mkdir(parents=True, exist_ok=True)
     shutil.copy(REPOSITORY / "args.gn", build / "args.gn")
-    run("buildtools/linux64/gn", "gen", BUILD, "--fail-on-unused-args", f"--root-target=//chrome:{TARGET}")
+    run("buildtools/linux64/gn", "gen", BUILD, "--fail-on-unused-args")
 
 
 def pack_source(options):

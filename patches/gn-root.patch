@@ -1,0 +1,14 @@
+diff --git a/.gn b/.gn
+index 3f592ba2..b440932c 100644
+--- a/.gn
++++ b/.gn
+@@ -14,6 +14,9 @@ buildconfig = "//build/config/BUILDCONFIG.gn"
+ # The hermetic Python interpreter to use by default.
+ script_executable = "//third_party/cpython3/host/bin/python3"
+ 
++# Rikka: every gn command reads only what the browser is built from.
++root = "//chrome:chrome"
++
+ # These arguments override the default values for items in a declare_args
+ # block. "gn args" in turn can override these.
+ #
