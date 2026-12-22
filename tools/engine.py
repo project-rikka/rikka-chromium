@@ -216,6 +216,7 @@ def pack(options):
             shutil.copytree(origin, destination, dirs_exist_ok=True)
         else:
             shutil.copy2(origin, destination)
+    shutil.copytree(REPOSITORY / "rikka" / "protocol", tree / "protocol", ignore=shutil.ignore_patterns("BUILD.gn"))
     for path in sorted(tree.rglob("*")):
         if path.is_file() and path.open("rb").read(4) == b"\x7fELF":
             run("third_party/llvm-build/Release+Asserts/bin/llvm-strip", "--strip-unneeded", path)

@@ -5,7 +5,10 @@ proto_library("protocol") {
   sources = [
     "browser.proto",
     "engine.proto",
+    "profile.proto",
+    "request.proto",
     "surface.proto",
+    "transfer.proto",
     "view.proto",
   ]
 }

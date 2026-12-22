@@ -16,7 +16,12 @@ source_set("ozone") {
     "//ui/ozone/common/native_pixmap_egl_binding.cc",
     "//ui/ozone/common/native_pixmap_egl_binding.h",
 
+    "//ui/ozone/platform/wayland/host/wayland_exchange_data_provider.cc",
+    "//ui/ozone/platform/wayland/host/wayland_exchange_data_provider.h",
+
     "client_native_pixmap_factory.cc",
+    "clipboard.cc",
+    "clipboard.h",
     "gpu/canvas.cc",
     "gpu/canvas.h",
     "gpu/pixmap.cc",
@@ -40,8 +45,12 @@ source_set("ozone") {
     "surface_host.h",
     "text_input.cc",
     "text_input.h",
+    "transfer.cc",
+    "transfer.h",
     "view.cc",
     "view.h",
+    "view_drag.cc",
+    "view_drag.h",
     "view_registry.cc",
     "view_registry.h",
   ]
@@ -58,7 +67,12 @@ source_set("ozone") {
     "//rikka/protocol",
     "//skia",
     "//ui/base",
+    "//net",
+    "//ui/base/clipboard:clipboard_util_linux",
     "//ui/base/cursor",
+    "//ui/base/dragdrop:types",
+    "//ui/base/dragdrop/mojom",
+    "//ui/base:data_exchange",
     "//ui/base/ime",
     "//ui/base/ime/linux",
     "//ui/display",
@@ -76,5 +90,7 @@ source_set("ozone") {
     "//ui/ozone:platform_headers",
     "//ui/ozone/common",
     "//ui/platform_window",
+    "//ui/platform_window/wm",
+    "//url",
   ]
 }

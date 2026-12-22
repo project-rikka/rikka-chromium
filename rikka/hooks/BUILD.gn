@@ -3,4 +3,9 @@ source_set("hooks") {
     "hooks.cc",
     "hooks.h",
   ]
+  deps = [
+    "//base",
+    "//components/permissions",
+    "//content/public/browser",
+  ]
 }

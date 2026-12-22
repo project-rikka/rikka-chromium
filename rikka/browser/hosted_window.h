@@ -15,6 +15,7 @@
 #include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "components/web_modal/web_contents_modal_dialog_host.h"
+#include "rikka/browser/hosted_extensions.h"
 #include "rikka/browser/hosted_location_bar.h"
 #include "rikka/browser/hosted_side_panel.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -30,7 +31,11 @@ class HostedWindow : public BrowserWindow,
                      public ui::AcceleratorProvider,
                      public TabStripModelObserver {
  public:
-  // Names the host's request that the windows opened in its scope answer.
+  // The window that the host names so, which opens unless it is open. Null when it cannot open.
+  static HostedWindow* Open(uint32_t key, bool incognito);
+  static HostedWindow* Find(int32_t id);
+
+  // Names the host's request that the tabs opened in its scope answer.
   class ScopedRequest {
    public:
     explicit ScopedRequest(uint32_t request);
@@ -44,6 +49,9 @@ class HostedWindow : public BrowserWindow,
   HostedWindow(const HostedWindow&) = delete;
   HostedWindow& operator=(const HostedWindow&) = delete;
   ~HostedWindow() override;
+
+  BrowserWindowInterface& browser() const { return *browser_; }
+  HostedExtensions& extensions() { return *extensions_; }
 
   // ui::BaseWindow:
   bool IsActive() const override;
@@ -206,11 +214,14 @@ class HostedWindow : public BrowserWindow,
 
  private:
   TabPage* ActivePage() const;
-  void AddPage(tabs::TabInterface& tab, int index);
+  void AddPage(tabs::TabInterface& tab, int index, bool active);
 
   const raw_ref<BrowserWindowInterface> browser_;
+  // The host's name for the window; zero without one.
+  const uint32_t key_;
   std::unique_ptr<HostedLocationBar> location_bar_;
   std::unique_ptr<HostedSidePanel> side_panel_;
+  std::unique_ptr<HostedExtensions> extensions_;
   std::map<tabs::TabInterface*, std::unique_ptr<TabPage>> pages_;
   bool visible_ = false;
   base::ObserverList<web_modal::ModalDialogHostObserver> dialog_observers_;

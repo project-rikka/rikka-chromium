@@ -5,6 +5,9 @@ package rikka.engine;
 option optimize_for = LITE_RUNTIME;
 
 import "rikka/protocol/browser.proto";
+import "rikka/protocol/profile.proto";
+import "rikka/protocol/request.proto";
+import "rikka/protocol/transfer.proto";
 import "rikka/protocol/view.proto";
 
 // The connection between a host and its engine: a SOCK_SEQPACKET socket whose descriptor number the host leaves in
@@ -19,6 +22,12 @@ message Start {
 
 message Screens {
   repeated Screen screens = 1;
+}
+
+// A message of the Chrome DevTools Protocol, in JSON. The connection starts at the browser target; sessions of other
+// targets are flat.
+message Devtools {
+  string message = 1;
 }
 
 message ToEngine {
@@ -38,13 +47,38 @@ message ToEngine {
     CommitText commit_text = 13;
     DeleteSurroundingText delete_surrounding_text = 14;
 
-    OpenWindow open_window = 100;
+    SelectionOffered selection_offered = 50;
+    SelectionData selection_data = 51;
+    DragEntered drag_entered = 52;
+    DragMoved drag_moved = 53;
+    DragLeft drag_left = 54;
+    DragDropped drag_dropped = 55;
+    DragEnded drag_ended = 56;
+
+    OpenTab open_tab = 100;
     CloseWindow close_window = 101;
-    OpenTab open_tab = 102;
-    CloseTab close_tab = 103;
-    ActivateTab activate_tab = 104;
-    Navigate navigate = 105;
-    CommandTab command_tab = 106;
+    CloseTab close_tab = 102;
+    ActivateTab activate_tab = 103;
+    MoveTab move_tab = 104;
+    ConfigureTab configure_tab = 105;
+    Navigate navigate = 106;
+    GoToEntry go_to_entry = 107;
+    CommandTab command_tab = 108;
+    SetZoom set_zoom = 109;
+    Find find = 110;
+    SaveTab save_tab = 111;
+
+    Answer answer = 150;
+    Devtools devtools = 151;
+
+    SetPreference set_preference = 200;
+    SetPermission set_permission = 201;
+    ListPermissions list_permissions = 202;
+    ClearData clear_data = 203;
+    StartDownload start_download = 204;
+    CommandDownload command_download = 205;
+    CommandExtension command_extension = 206;
+    ClickExtension click_extension = 207;
   }
 }
 
@@ -60,6 +94,11 @@ message FromEngine {
     CaretMoved caret_moved = 8;
     SurroundingTextChanged surrounding_text_changed = 9;
 
+    SelectionPublished selection_published = 50;
+    SelectionWanted selection_wanted = 51;
+    DragStarted drag_started = 52;
+    DragAccepted drag_accepted = 53;
+
     Ready ready = 100;
     WindowOpened window_opened = 101;
     WindowClosed window_closed = 102;
@@ -68,6 +107,22 @@ message FromEngine {
     TabMoved tab_moved = 105;
     TabActivated tab_activated = 106;
     TabClosed tab_closed = 107;
-    KeyUnhandled key_unhandled = 108;
+    TabSaved tab_saved = 108;
+    NavigationStarted navigation_started = 109;
+    NavigationFinished navigation_finished = 110;
+    FindResult find_result = 111;
+    KeyUnhandled key_unhandled = 112;
+    SidePanelOpened side_panel_opened = 113;
+
+    Request request = 150;
+    RequestWithdrawn request_withdrawn = 151;
+    Devtools devtools = 152;
+
+    Permissions permissions = 200;
+    DataCleared data_cleared = 201;
+    DownloadChanged download_changed = 202;
+    DownloadRemoved download_removed = 203;
+    Extensions extensions = 204;
+    ExtensionActions extension_actions = 205;
   }
 }

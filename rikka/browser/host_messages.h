@@ -1,11 +1,12 @@
 #ifndef RIKKA_BROWSER_HOST_MESSAGES_H_
 #define RIKKA_BROWSER_HOST_MESSAGES_H_
 
+#include "rikka/browser/devtools_relay.h"
 #include "rikka/protocol/engine.pb.h"
 
 namespace rikka {
 
-// Carries out what the host asks of windows and tabs.
+// Carries out what the host asks of the browser.
 class HostMessages {
  public:
   HostMessages();
@@ -15,9 +16,8 @@ class HostMessages {
 
  private:
   void Handle(const engine::ToEngine& message);
-  void OpenWindow(const engine::OpenWindow& request);
-  void OpenTab(const engine::OpenTab& request);
-  void Command(const engine::CommandTab& request);
+
+  DevtoolsRelay devtools_;
 };
 
 }  // namespace rikka

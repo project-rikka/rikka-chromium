@@ -6,6 +6,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "mojo/public/cpp/bindings/binder_map.h"
 #include "rikka/channel/host_connection.h"
+#include "rikka/ozone/clipboard.h"
 #include "rikka/ozone/gpu/render_device.h"
 #include "rikka/ozone/gpu/surface_connector.h"
 #include "rikka/ozone/gpu/surface_factory.h"
@@ -15,15 +16,19 @@
 #include "rikka/ozone/view.h"
 #include "rikka/ozone/view_registry.h"
 #include "ui/base/cursor/cursor_factory.h"
+#include "ui/base/dragdrop/os_exchange_data_provider_factory_ozone.h"
 #include "ui/base/ime/linux/input_method_auralinux.h"
 #include "ui/base/ime/linux/linux_input_method_context_factory.h"
 #include "ui/display/types/native_display_delegate.h"
 #include "ui/events/ozone/layout/keyboard_layout_engine_manager.h"
 #include "ui/events/ozone/layout/stub/stub_keyboard_layout_engine.h"
 #include "ui/events/platform/platform_event_source.h"
+#include "ui/gfx/image/image_skia.h"
 #include "ui/ozone/common/bitmap_cursor_factory.h"
 #include "ui/ozone/common/stub_overlay_manager.h"
+#include "ui/ozone/platform/wayland/host/wayland_exchange_data_provider.h"
 #include "ui/ozone/public/ozone_platform.h"
+#include "ui/ozone/public/platform_utils.h"
 #include "ui/ozone/public/stub_input_controller.h"
 #include "ui/ozone/public/system_input_injector.h"
 #include "ui/platform_window/platform_window_init_properties.h"
@@ -34,6 +39,27 @@ namespace {
 
 // Chromium expects one; the host's events go to the views directly.
 class EventSource : public ui::PlatformEventSource {};
+
+// Gives drags the data formats of Wayland, which are those of the host.
+class Utils : public ui::PlatformUtils, public ui::OSExchangeDataProviderFactoryOzone {
+ public:
+  Utils() { SetInstance(this); }
+  ~Utils() override { SetInstance(nullptr); }
+
+  // ui::PlatformUtils:
+  gfx::ImageSkia GetNativeWindowIcon(intptr_t target_window_id) override {
+    return gfx::ImageSkia();
+  }
+  std::string GetWmWindowClass(const std::string& desktop_base_name) override {
+    return desktop_base_name;
+  }
+  void OnUnhandledKeyEvent(const ui::KeyEvent& key_event) override {}
+
+  // ui::OSExchangeDataProviderFactoryOzone:
+  std::unique_ptr<ui::OSExchangeDataProvider> CreateProvider() override {
+    return std::make_unique<ui::WaylandExchangeDataProvider>();
+  }
+};
 
 class Platform : public ui::OzonePlatform {
  public:
@@ -67,6 +93,8 @@ class Platform : public ui::OzonePlatform {
       gfx::AcceleratedWidget widget) override {
     return std::make_unique<ui::InputMethodAuraLinux>(ime_key_event_dispatcher, widget);
   }
+  ui::PlatformClipboard* GetPlatformClipboard() override { return clipboard_.get(); }
+  ui::PlatformUtils* GetPlatformUtils() override { return utils_.get(); }
   bool IsWindowCompositingSupported() const override { return true; }
   bool IsNativePixmapConfigSupported(viz::SharedImageFormat format,
                                      gfx::BufferUsage usage) const override {
@@ -99,11 +127,15 @@ class Platform : public ui::OzonePlatform {
   bool InitializeUI(const InitParams& params) override {
     HostConnection& host = HostConnection::Get();
     views_ = std::make_unique<ViewRegistry>();
+    clipboard_ = std::make_unique<Clipboard>();
+    utils_ = std::make_unique<Utils>();
     host.SetViewHandler(base::BindRepeating(
-        [](ViewRegistry* views, const engine::ToEngine& message, Packet& packet) {
-          views->Handle(message);
+        [](ViewRegistry* views, Clipboard* clipboard, const engine::ToEngine& message,
+           Packet& packet) {
+          views->Handle(message, packet);
+          clipboard->Handle(message, packet);
         },
-        base::Unretained(views_.get())));
+        base::Unretained(views_.get()), base::Unretained(clipboard_.get())));
     event_source_ = std::make_unique<EventSource>();
     keyboard_layout_ = std::make_unique<ui::StubKeyboardLayoutEngine>();
     ui::KeyboardLayoutEngineManager::SetKeyboardLayoutEngine(keyboard_layout_.get());
@@ -128,6 +160,8 @@ class Platform : public ui::OzonePlatform {
 
   // The browser process.
   std::unique_ptr<ViewRegistry> views_;
+  std::unique_ptr<Clipboard> clipboard_;
+  std::unique_ptr<Utils> utils_;
   std::unique_ptr<EventSource> event_source_;
   std::unique_ptr<ui::KeyboardLayoutEngine> keyboard_layout_;
   std::unique_ptr<ui::CursorFactory> cursor_factory_;

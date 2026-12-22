@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+import "rikka/protocol/view.proto";
+
+// What the engine asks of the person. Each request is answered once, unless the engine withdraws it. An answer
+// without content declines.
+
+// Engine to host.
+
+// The page of the tab leads to another one, or a server on the way does.
+message NavigationRequest {
+  string url = 1;
+  bool redirect = 2;
+  bool user_gesture = 3;
+}
+
+message DialogRequest {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ALERT = 1;
+    KIND_CONFIRM = 2;
+    KIND_PROMPT = 3;
+    // The page has unsaved work; accepting leaves it.
+    KIND_LEAVE = 4;
+    KIND_RELOAD = 5;
+  }
+  Kind kind = 1;
+  // Empty for the dialogs of the page's own address.
+  string origin = 2;
+  string message = 3;
+  string default_text = 4;
+}
+
+message SignInRequest {
+  string origin = 1;
+  string realm = 2;
+  bool proxy = 3;
+  // The password travels unprotected.
+  bool insecure = 4;
+}
+
+message PermissionRequest {
+  message Permission {
+    // Name of the content setting, such as "geolocation"; empty for one that is never kept.
+    string name = 1;
+    // What the page wants to do, in the language of the engine.
+    string description = 2;
+  }
+  string origin = 1;
+  // The page in the tab, when another one within it asks.
+  string embedding_origin = 2;
+  repeated Permission permissions = 3;
+}
+
+message MenuRequest {
+  enum Media {
+    MEDIA_NONE = 0;
+    MEDIA_IMAGE = 1;
+    MEDIA_VIDEO = 2;
+    MEDIA_AUDIO = 3;
+    MEDIA_CANVAS = 4;
+    MEDIA_FILE = 5;
+    MEDIA_PLUGIN = 6;
+  }
+  message Item {
+    enum Kind {
+      KIND_UNSPECIFIED = 0;
+      KIND_COMMAND = 1;
+      KIND_CHECK = 2;
+      KIND_RADIO = 3;
+      KIND_SEPARATOR = 4;
+      KIND_SUBMENU = 5;
+      KIND_TITLE = 6;
+    }
+    Kind kind = 1;
+    int32 command = 2;
+    string label = 3;
+    bool enabled = 4;
+    bool checked = 5;
+    // PNG.
+    bytes icon = 6;
+    repeated Item items = 7;
+    // An extension or the page added it.
+    bool foreign = 8;
+  }
+  uint32 view = 1;
+  Point position = 2;
+  Media media = 3;
+  string link_url = 4;
+  string link_text = 5;
+  string source_url = 6;
+  string selection = 7;
+  string misspelling = 8;
+  repeated string suggestions = 9;
+  bool editable = 10;
+  string frame_url = 11;
+  // The menu that Chromium itself would show.
+  repeated Item items = 12;
+}
+
+message Request {
+  uint32 request = 1;
+  int32 tab = 2;
+  oneof content {
+    NavigationRequest navigation = 10;
+    DialogRequest dialog = 11;
+    SignInRequest sign_in = 12;
+    PermissionRequest permission = 13;
+    MenuRequest menu = 14;
+  }
+}
+
+message RequestWithdrawn {
+  uint32 request = 1;
+}
+
+// Host to engine.
+
+message DialogAnswer {
+  string text = 1;
+}
+
+message SignInAnswer {
+  string username = 1;
+  string password = 2;
+}
+
+message PermissionAnswer {
+  enum Decision {
+    DECISION_UNSPECIFIED = 0;
+    DECISION_ALLOW = 1;
+    DECISION_ALLOW_ONCE = 2;
+    DECISION_BLOCK = 3;
+  }
+  Decision decision = 1;
+}
+
+message MenuAnswer {
+  int32 command = 1;
+}
+
+message Answer {
+  uint32 request = 1;
+  oneof content {
+    // Lets the page load.
+    bool navigation = 10;
+    DialogAnswer dialog = 11;
+    SignInAnswer sign_in = 12;
+    PermissionAnswer permission = 13;
+    MenuAnswer menu = 14;
+  }
+}

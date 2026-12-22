@@ -4,6 +4,8 @@ source_set("channel") {
     "channel.h",
     "host_connection.cc",
     "host_connection.h",
+    "memory_file.cc",
+    "memory_file.h",
     "packet.cc",
     "packet.h",
   ]

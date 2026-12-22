@@ -8,6 +8,7 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "rikka/ozone/input.h"
+#include "rikka/ozone/view_drag.h"
 #include "rikka/protocol/engine.pb.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/native_ui_types.h"
@@ -36,7 +37,9 @@ class View : public ui::PlatformWindow {
   // The pointer's last position on the screen, in DIP.
   static gfx::Point last_pointer_position();
 
+  uint32_t id() const { return static_cast<uint32_t>(widget_); }
   float scale() const { return scale_; }
+  ViewDrag& drag() { return drag_; }
 
   // Turns a rectangle on the screen in DIP into one in the view in pixels.
   gfx::Rect ScreenToView(const gfx::Rect& rect) const;
@@ -45,6 +48,8 @@ class View : public ui::PlatformWindow {
   void SetFocused(bool focused);
   void RequestClose();
   void HandlePointer(const engine::PointerEvent& event);
+  // Lets go of the buttons whose release the host cannot see.
+  void ReleaseButtons();
   void HandleTouch(const engine::TouchEvent& event);
   void HandleWheel(const engine::WheelEvent& event);
   void HandleTouchpadScroll(const engine::TouchpadScrollEvent& event);
@@ -84,8 +89,6 @@ class View : public ui::PlatformWindow {
   void SizeConstraintsChanged() override;
 
  private:
-  uint32_t id() const { return static_cast<uint32_t>(widget_); }
-
   void Dispatch(std::unique_ptr<ui::Event> event);
   void RememberPointer(const engine::Point& position);
 
@@ -105,6 +108,7 @@ class View : public ui::PlatformWindow {
   ui::PlatformWindowState state_ = ui::PlatformWindowState::kNormal;
   PointerState pointer_;
   scoped_refptr<ui::PlatformCursor> cursor_;
+  ViewDrag drag_;
 
   // Chromium may destroy the view while it handles any call to the delegate.
   base::WeakPtrFactory<View> weak_factory_{this};

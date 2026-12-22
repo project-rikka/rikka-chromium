@@ -14,7 +14,7 @@ import time
 import unittest
 from pathlib import Path
 
-from rikka.protocol import engine_pb2, surface_pb2, view_pb2
+from rikka.protocol import engine_pb2, profile_pb2, surface_pb2, view_pb2
 
 ENGINE = Path(os.environ["RIKKA_ENGINE"])
 # With RIKKA_ENGINE_DEBUG set, a crash leaves its stack in the log.
@@ -47,6 +47,21 @@ PAGE = """<!doctype html>
 </script>
 """
 
+ASKING_PAGE = """<!doctype html>
+<title>asking</title>
+<body><a id="link" href="/linked">link</a> <a id="file" href="/file" download="note.txt">file</a>
+<script>
+  const ask = async (what) => document.title = `${what}: ${await questions[what]()}`;
+  const questions = {
+    dialog: () => prompt("name?", "nobody"),
+    place: async () => (await navigator.permissions.query({name: "geolocation"})).state,
+    notifications: () => Notification.requestPermission(),
+    copied: async () => { await navigator.clipboard.writeText("from the page"); return "done"; },
+    pasted: () => navigator.clipboard.readText(),
+  };
+</script>
+"""
+
 EXTENSION = {
     "manifest.json": json.dumps({
         "manifest_version": 3,
@@ -54,10 +69,16 @@ EXTENSION = {
         "version": "1",
         "content_scripts": [{"matches": ["http://127.0.0.1/extended*"], "js": ["content.js"], "run_at": "document_end"}],
         "background": {"service_worker": "background.js"},
+        "action": {"default_title": "Press me", "default_popup": "popup.html"},
+        "permissions": ["contextMenus"],
     }),
     "background.js": """
         chrome.runtime.onMessage.addListener((message, sender, respond) => respond(sender.tab.id));
+        chrome.contextMenus.create({id: "extra", title: "Extra", contexts: ["all"]});
+        chrome.contextMenus.onClicked.addListener((_, tab) =>
+          chrome.tabs.update(tab.id, {url: tab.url.replace("extended", "chosen")}));
     """,
+    "popup.html": "<!doctype html><body style='width: 200px; height: 100px; background: rgb(0, 128, 0)'>",
     "content.js": """
         chrome.runtime.sendMessage("tab").then((tab) => {
           document.documentElement.style.background = document.body.style.background = "rgb(0, 0, 255)";
@@ -69,9 +90,13 @@ EXTENSION = {
 
 class Pages(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = PAGE.encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html")
+        body = (ASKING_PAGE if self.path == "/asking" else PAGE).encode()
+        if self.path == "/secret" and "Authorization" not in self.headers:
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="tests"')
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream" if self.path == "/file" else "text/html")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -135,27 +160,25 @@ class Host:
         self.log = folder / "log"
         ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.connection = ours
-        commands, self.devtools_in = os.pipe()
-        self.devtools_out, answers = os.pipe()
         environment = os.environ | {"RIKKA_ENGINE_SOCKET": str(theirs.fileno())}
         command = [
-            "bash", "-c", f'exec "$0" "$@" 3<&{commands} 4>&{answers}', *DEBUGGER, str(ENGINE / "chrome"),
+            *DEBUGGER, str(ENGINE / "chrome"),
             f"--user-data-dir={folder}/profile", "--no-startup-window", "--no-first-run", "--no-sandbox",
-            "--disable-gpu", "--password-store=basic", "--remote-debugging-pipe",
-            "--enable-unsafe-extension-debugging", "--enable-logging=stderr",
+            "--disable-gpu", "--password-store=basic", "--enable-unsafe-extension-debugging", "--enable-logging=stderr",
         ]
         with self.log.open("wb") as log:
             self.process = subprocess.Popen(
-                command, env=environment, pass_fds=[theirs.fileno(), commands, answers], stdout=log, stderr=log)
+                command, env=environment, pass_fds=[theirs.fileno()], stdout=log, stderr=log)
         theirs.close()
-        os.close(commands)
-        os.close(answers)
         self.selector = selectors.DefaultSelector()
         self.selector.register(ours, selectors.EVENT_READ, self.handle)
         self.messages = []
         self.surfaces = {}
         self.tabs = {}
         self.views = {}
+        self.targets = {}
+        self.published = {}
+        self.devtools_calls = 0
         screen = view_pb2.Screen(
             bounds=view_pb2.Rect(width=1920, height=1080), scale=1, refresh_rate=60)
         self.send(start=engine_pb2.Start(screens=[screen]))
@@ -170,12 +193,10 @@ class Host:
     def close(self):
         self.connection.close()
         status = self.process.wait(PATIENCE_SECONDS)
-        os.close(self.devtools_in)
-        os.close(self.devtools_out)
         return status
 
-    def send(self, **message):
-        self.connection.send(b"\0" + engine_pb2.ToEngine(**message).SerializeToString())
+    def send(self, descriptors=(), **message):
+        socket.send_fds(self.connection, [b"\0" + engine_pb2.ToEngine(**message).SerializeToString()], descriptors)
 
     def handle(self):
         message = engine_pb2.FromEngine()
@@ -191,13 +212,14 @@ class Host:
             self.selector.register(
                 connection, selectors.EVENT_READ,
                 lambda: surface.handle() or self.selector.unregister(connection))
-        else:
-            for descriptor in descriptors:
-                os.close(descriptor)
+        elif kind == "selection_published":
+            self.published = {data.mime_type: read(descriptors[data.fd]) for data in message.selection_published.data}
+        for descriptor in descriptors if kind != "surface_opened" else ():
+            os.close(descriptor)
         if kind == "tab_opened":
             self.views[message.tab_opened.tab] = message.tab_opened.view
-            self.tabs[message.tab_opened.tab] = message.tab_opened.state
-        elif kind == "tab_changed":
+            self.targets[message.tab_opened.tab] = message.tab_opened.target
+        elif kind == "tab_changed" and message.tab_changed.HasField("state"):
             self.tabs[message.tab_changed.tab] = message.tab_changed.state
         self.messages.append(message)
 
@@ -219,24 +241,42 @@ class Host:
         surface = self.surfaces.get(self.views[tab])
         return surface and surface.color
 
-    def open(self, url):
-        """Opens a window on the page and shows its view; returns the tab."""
+    def open(self, url, window_key=1, **options):
+        """Opens the page in a tab and shows its view; returns the tab."""
         self.messages.clear()
-        self.send(open_window={"request": 7, "url": url})
-        assert self.message("window_opened").request == 7
-        tab = self.message("tab_opened").tab
-        view = self.views[tab]
+        self.send(open_tab={"request": 7, "window_key": window_key, "url": url, "active": True, **options})
+        opened = self.message("tab_opened")
+        assert opened.request == 7
+        self.show(opened.view)
+        return opened.tab
+
+    def show(self, view):
         self.send(configure_view={
             "view": view, "bounds": {"width": WIDTH, "height": HEIGHT}, "scale": 1, "visible": True})
         self.send(focus_view={"view": view, "focused": True})
-        return tab
 
-    def click(self, tab):
+    def request(self, kind):
+        """The engine's latest question of the kind."""
+        return self.wait(kind, lambda: next(
+            (message.request for message in reversed(self.messages)
+             if message.HasField("request") and message.request.HasField(kind)), None))
+
+    def answer(self, request, **content):
+        self.send(answer={"request": request.request, **content})
+
+    def ask(self, tab, what):
+        """Has the page of ASKING_PAGE put one of its questions."""
+        self.evaluate(tab, f"void ask('{what}')")
+
+    def title(self, tab, title):
+        self.wait(title, lambda: self.tabs[tab].title == title)
+
+    def click(self, tab, button="BUTTON_PRIMARY"):
         for kind in ("KIND_MOVE", "KIND_PRESS", "KIND_RELEASE"):
             self.send(pointer={
                 "view": self.views[tab], "time": time.monotonic_ns(), "kind": kind,
                 "position": {"x": WIDTH / 2, "y": HEIGHT / 2},
-                "button": "BUTTON_UNSPECIFIED" if kind == "KIND_MOVE" else "BUTTON_PRIMARY"})
+                "button": "BUTTON_UNSPECIFIED" if kind == "KIND_MOVE" else button})
 
     def type_a(self, tab):
         for pressed in (True, False):
@@ -244,18 +284,30 @@ class Host:
                 "view": self.views[tab], "time": time.monotonic_ns(), "pressed": pressed,
                 "code": LINUX_KEY_A, "key": "a", "serial": 1})
 
-    def devtools(self, method, **parameters):
-        """Calls a DevTools method on the browser; events in between are dropped."""
-        request = {"id": 1, "method": method, "params": parameters}
-        os.write(self.devtools_in, json.dumps(request).encode() + b"\0")
-        text = b""
-        while True:
-            text += os.read(self.devtools_out, MAX_PACKET)
-            *answers, text = text.split(b"\0")
-            for answer in map(json.loads, answers):
-                if answer.get("id") == 1:
-                    assert "error" not in answer, answer
-                    return answer["result"]
+    def devtools(self, method, session=None, **parameters):
+        """Calls a DevTools method, of the browser without a session."""
+        self.devtools_calls += 1
+        call = {"id": self.devtools_calls, "method": method, "params": parameters}
+        self.send(devtools={"message": json.dumps(call | ({"sessionId": session} if session else {}))})
+        answer = self.wait(method, lambda: next(
+            (answer for message in self.messages if message.HasField("devtools")
+             and (answer := json.loads(message.devtools.message)).get("id") == call["id"]), None))
+        assert "error" not in answer, answer
+        return answer["result"]
+
+    def evaluate(self, tab, expression):
+        session = self.devtools("Target.attachToTarget", targetId=self.targets[tab], flatten=True)["sessionId"]
+        self.devtools("Runtime.evaluate", session, expression=expression, userGesture=True)
+
+
+def read(descriptor):
+    return os.pread(descriptor, os.fstat(descriptor).st_size, 0)
+
+
+def memory_file(data):
+    descriptor = os.memfd_create("test")
+    os.write(descriptor, data)
+    return descriptor
 
 
 class EngineTest(unittest.TestCase):
@@ -289,43 +341,159 @@ class EngineTest(unittest.TestCase):
         host.send(commit_text={"view": host.views[tab], "text": "六花"})
         host.wait("composed text", lambda: host.tabs[tab].title == "typed a六花")
 
-    def test_extension_changes_page(self):
-        host = self.host
+    def install_extension(self):
         extension = self.folder / "extension"
         extension.mkdir()
         for name, text in EXTENSION.items():
             (extension / name).write_text(text)
-        host.devtools("Extensions.loadUnpacked", path=str(extension))
+        return self.host.devtools("Extensions.loadUnpacked", path=str(extension))["id"]
+
+    def test_extension_changes_page_and_shows_popup(self):
+        host = self.host
+        extension = self.install_extension()
+        listed = host.wait("installed extension", lambda: next(
+            (entry for message in host.messages for entry in message.extensions.extensions), None))
+        self.assertEqual((listed.extension, listed.name, listed.enabled), (extension, "Rikka test", True))
         tab = host.open(f"{self.origin}/extended")
         host.wait("blue page", lambda: host.color(tab) == BLUE)
-        host.wait("the tab's id in the extension", lambda: host.tabs[tab].title == f"extended {tab}")
+        host.title(tab, f"extended {tab}")
 
-    def test_tabs_open_switch_and_close(self):
+        action = host.wait("button", lambda: next(
+            (action for message in host.messages for action in message.extension_actions.actions), None))
+        self.assertEqual((action.title, action.enabled), ("Press me", True))
+        window = host.message("window_opened").window
+        host.messages.clear()
+        host.send(click_extension={"window": window, "extension": extension})
+        popup = host.message("view_opened")
+        self.assertEqual(popup.parent, host.views[tab])
+
+    def test_menu_holds_items_of_extension(self):
+        host = self.host
+        self.install_extension()
+        tab = host.open(f"{self.origin}/extended")
+        host.title(tab, f"extended {tab}")
+        host.click(tab, "BUTTON_SECONDARY")
+        request = host.request("menu")
+        self.assertEqual(request.menu.view, host.views[tab])
+        extra = next(item for item in request.menu.items if item.label == "Extra")
+        self.assertTrue(extra.foreign)
+        host.answer(request, menu={"command": extra.command})
+        host.wait("chosen page", lambda: host.tabs[tab].url == f"{self.origin}/chosen")
+
+    def test_host_answers_what_page_asks(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/asking")
+        host.title(tab, "asking")
+
+        host.ask(tab, "dialog")
+        dialog = host.request("dialog")
+        self.assertEqual((dialog.dialog.message, dialog.dialog.default_text), ("name?", "nobody"))
+        host.answer(dialog, dialog={"text": "六花"})
+        host.title(tab, "dialog: 六花")
+
+        host.ask(tab, "notifications")
+        permission = host.request("permission")
+        self.assertEqual([wanted.name for wanted in permission.permission.permissions], ["notifications"])
+        host.answer(permission, permission={"decision": "DECISION_ALLOW"})
+        host.title(tab, "notifications: granted")
+        host.send(list_permissions={"request": 3})
+        kept = [(entry.name, entry.origin) for entry in host.message("permissions").entries]
+        self.assertIn(("notifications", self.origin), kept)
+
+        host.send(set_permission={"name": "geolocation", "origin": self.origin, "permission": "PERMISSION_BLOCK"})
+        host.ask(tab, "place")
+        host.title(tab, "place: denied")
+
+    def test_host_answers_password(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/secret")
+        request = host.request("sign_in")
+        self.assertEqual((request.sign_in.origin, request.sign_in.realm), (self.origin, "tests"))
+        host.answer(request, sign_in={"username": "a", "password": "b"})
+        host.wait("red page", lambda: host.color(tab) == RED)
+
+    def test_host_decides_about_links(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/asking", asks_navigation=True)
+        host.title(tab, "asking")
+        host.evaluate(tab, "document.querySelector('#link').click()")
+        refused = host.request("navigation")
+        self.assertEqual(refused.navigation.url, f"{self.origin}/linked")
+        host.answer(refused)
+        host.evaluate(tab, "document.title = 'stayed'")
+        host.title(tab, "stayed")
+        host.evaluate(tab, "document.querySelector('#link').click()")
+        host.wait("another question", lambda: host.request("navigation").request != refused.request)
+        host.answer(host.request("navigation"), navigation=True)
+        host.wait("red page", lambda: host.color(tab) == RED)
+
+    def test_clipboard_goes_both_ways(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/asking")
+        host.title(tab, "asking")
+        host.ask(tab, "copied")
+        host.title(tab, "copied: done")
+        host.wait("copied text", lambda: host.published.get("text/plain;charset=utf-8") == b"from the page")
+
+        text = "text/plain;charset=utf-8"
+        host.send(selection_offered={"mime_types": [text]})
+        host.send(set_permission={"name": "clipboard", "origin": self.origin, "permission": "PERMISSION_ALLOW"})
+        host.ask(tab, "pasted")
+        wanted = host.message("selection_wanted")
+        self.assertEqual(wanted.mime_type, text)
+        descriptor = memory_file("外から".encode())
+        host.send([descriptor], selection_data={"request": wanted.request, "fd": 0})
+        os.close(descriptor)
+        host.title(tab, "pasted: 外から")
+
+    def test_download_is_reported(self):
+        host = self.host
+        host.send(set_preference={"name": "download.default_directory", "value": json.dumps(str(self.folder))})
+        tab = host.open(f"{self.origin}/asking")
+        host.title(tab, "asking")
+        host.evaluate(tab, "document.querySelector('#file').click()")
+        finished = host.wait("finished download", lambda: next(
+            (message.download_changed for message in host.messages
+             if message.download_changed.state == profile_pb2.DownloadChanged.STATE_FINISHED), None))
+        self.assertEqual(finished.path.decode(), str(self.folder / "note.txt"))
+        self.assertEqual((self.folder / "note.txt").read_text(), PAGE)
+
+    def test_saved_tab_comes_back(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/first")
+        host.wait("red page", lambda: host.color(tab) == RED)
+        host.send(navigate={"tab": tab, "url": f"{self.origin}/second"})
+        host.wait("way back", lambda: host.tabs[tab].can_go_back)
+        host.send(save_tab={"tab": tab})
+        saved = host.message("tab_saved").saved
+        restored = host.open("", window_key=2, saved=saved)
+        host.wait("restored page", lambda: host.tabs[restored].url == f"{self.origin}/second")
+        self.assertTrue(host.tabs[restored].can_go_back)
+
+    def test_tabs_open_switch_move_and_close(self):
         host = self.host
         first = host.open(f"{self.origin}/first")
         host.wait("red page", lambda: host.color(first) == RED)
         window = host.message("window_opened").window
-        host.messages.clear()
-        host.send(open_tab={"window": window, "url": f"{self.origin}/second", "active": True})
+        second = host.open(f"{self.origin}/second")
         opened = host.message("tab_opened")
         self.assertEqual((opened.window, opened.index), (window, 1))
-        self.assertEqual(host.message("tab_activated").tab, opened.tab)
+        self.assertEqual(host.message("tab_activated").tab, second)
         host.messages.clear()
         host.send(activate_tab={"tab": first})
         self.assertEqual(host.message("tab_activated").tab, first)
-        host.messages.clear()
-        host.send(close_tab={"tab": first})
-        self.assertEqual(host.message("tab_closed").tab, first)
-        self.assertEqual(host.message("tab_activated").tab, opened.tab)
 
-    def test_window_closes(self):
-        host = self.host
-        tab = host.open(f"{self.origin}/page")
-        host.wait("red page", lambda: host.color(tab) == RED)
-        window = host.message("window_opened").window
-        host.send(close_window={"window": window})
-        self.assertEqual(host.message("tab_closed").tab, tab)
+        host.messages.clear()
+        host.send(move_tab={"tab": first, "window_key": 2, "index": 0})
+        moved = host.message("tab_moved")
+        self.assertEqual((moved.tab, moved.window), (first, host.message("window_opened").window))
+
+        host.messages.clear()
+        host.send(close_tab={"tab": second})
+        self.assertEqual(host.message("tab_closed").tab, second)
         self.assertEqual(host.message("window_closed").window, window)
+        host.click(first)
+        host.wait("green page", lambda: host.color(first) == GREEN)
 
     def test_engine_ends_with_host(self):
         self.assertEqual(self.host.close(), 0)

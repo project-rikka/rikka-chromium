@@ -1,0 +1,171 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+// What outlives windows: preferences, permissions, stored data, downloads and extensions.
+
+// Host to engine.
+
+// Sets a preference of Chromium, of the profile or the whole browser, whichever knows the name.
+message SetPreference {
+  string name = 1;
+  // JSON; empty for Chromium's default.
+  string value = 2;
+}
+
+enum Permission {
+  PERMISSION_UNSPECIFIED = 0;
+  PERMISSION_ASK = 1;
+  PERMISSION_ALLOW = 2;
+  PERMISSION_BLOCK = 3;
+}
+
+message SetPermission {
+  // Name of the content setting, such as "geolocation".
+  string name = 1;
+  // Every site without it.
+  string origin = 2;
+  // Unspecified forgets what the site was given.
+  Permission permission = 3;
+}
+
+// Answered by Permissions.
+message ListPermissions {
+  uint32 request = 1;
+}
+
+// Answered by DataCleared.
+message ClearData {
+  uint32 request = 1;
+  // Milliseconds since the Unix epoch.
+  int64 from = 2;
+  int64 to = 3;
+  // A registrable domain or host; every site without it.
+  string site = 4;
+  bool cookies = 5;
+  bool storage = 6;
+  bool cache = 7;
+  bool history = 8;
+  bool permissions = 9;
+  bool form_data = 10;
+}
+
+message StartDownload {
+  int32 tab = 1;
+  string url = 2;
+}
+
+message CommandDownload {
+  enum Command {
+    COMMAND_UNSPECIFIED = 0;
+    COMMAND_PAUSE = 1;
+    COMMAND_RESUME = 2;
+    COMMAND_CANCEL = 3;
+    // Forgets the download and leaves its file.
+    COMMAND_REMOVE = 4;
+    // Keeps a file that Chromium holds back as dangerous.
+    COMMAND_KEEP = 5;
+  }
+  string download = 1;
+  Command command = 2;
+}
+
+message CommandExtension {
+  enum Command {
+    COMMAND_UNSPECIFIED = 0;
+    COMMAND_ENABLE = 1;
+    COMMAND_DISABLE = 2;
+    COMMAND_UNINSTALL = 3;
+    COMMAND_ALLOW_INCOGNITO = 4;
+    COMMAND_FORBID_INCOGNITO = 5;
+  }
+  string extension = 1;
+  Command command = 2;
+}
+
+// Presses the extension's button for the active tab of the window.
+message ClickExtension {
+  int32 window = 1;
+  string extension = 2;
+}
+
+// Engine to host.
+
+message Permissions {
+  message Entry {
+    string name = 1;
+    string origin = 2;
+    Permission permission = 3;
+  }
+  uint32 request = 1;
+  repeated Entry entries = 2;
+}
+
+message DataCleared {
+  uint32 request = 1;
+}
+
+message DownloadChanged {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    STATE_RUNNING = 1;
+    STATE_PAUSED = 2;
+    STATE_FINISHED = 3;
+    STATE_CANCELLED = 4;
+    STATE_FAILED = 5;
+  }
+  string download = 1;
+  // Zero for a download that no tab started.
+  int32 tab = 2;
+  State state = 3;
+  string url = 4;
+  // Where the file ends up; empty until that is decided.
+  bytes path = 5;
+  string mime_type = 6;
+  uint64 received = 7;
+  // Zero while unknown.
+  uint64 total = 8;
+  bool can_resume = 9;
+  // Held back until the host keeps it.
+  bool dangerous = 10;
+}
+
+message DownloadRemoved {
+  string download = 1;
+}
+
+message Extension {
+  string extension = 1;
+  string name = 2;
+  string version = 3;
+  string description = 4;
+  bool enabled = 5;
+  // The person may not turn it off.
+  bool required = 6;
+  bool allowed_incognito = 7;
+  string options_url = 8;
+  string homepage_url = 9;
+  // PNG.
+  bytes icon = 10;
+}
+
+// All installed extensions, at the start and after every change.
+message Extensions {
+  repeated Extension extensions = 1;
+}
+
+message ExtensionAction {
+  string extension = 1;
+  string title = 2;
+  bool enabled = 3;
+  // PNG with the badge drawn in, at twice its size.
+  bytes icon = 4;
+}
+
+// The buttons of extensions as they are for the active tab of the window, whenever they change.
+message ExtensionActions {
+  int32 window = 1;
+  repeated ExtensionAction actions = 2;
+}

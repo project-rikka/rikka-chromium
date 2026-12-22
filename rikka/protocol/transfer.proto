@@ -1,0 +1,94 @@
+syntax = "proto3";
+
+package rikka.engine;
+
+option optimize_for = LITE_RUNTIME;
+
+import "rikka/protocol/view.proto";
+
+// The clipboard and drag and drop. Data travels whole, in memory files.
+
+message TransferData {
+  string mime_type = 1;
+  uint32 fd = 2;
+}
+
+message DragActions {
+  bool copy = 1;
+  bool move = 2;
+  bool link = 3;
+}
+
+// Host to engine.
+
+// Another client offers the selection; without types it is empty.
+message SelectionOffered {
+  // The one that follows the marked text instead of the clipboard.
+  bool primary = 1;
+  repeated string mime_types = 2;
+}
+
+message SelectionData {
+  uint32 request = 1;
+  // Missing when the data is gone.
+  optional uint32 fd = 2;
+}
+
+message DragEntered {
+  uint32 view = 1;
+  Point position = 2;
+  DragActions actions = 3;
+  Modifiers modifiers = 4;
+  repeated TransferData data = 5;
+}
+
+message DragMoved {
+  uint32 view = 1;
+  Point position = 2;
+  DragActions actions = 3;
+  Modifiers modifiers = 4;
+}
+
+message DragLeft {
+  uint32 view = 1;
+}
+
+message DragDropped {
+  uint32 view = 1;
+  Modifiers modifiers = 2;
+}
+
+// The drag that the engine started is over; no action means that it came to nothing.
+message DragEnded {
+  uint32 view = 1;
+  DragActions action = 2;
+}
+
+// Engine to host.
+
+message SelectionPublished {
+  bool primary = 1;
+  repeated TransferData data = 2;
+}
+
+// Answered by SelectionData.
+message SelectionWanted {
+  uint32 request = 1;
+  bool primary = 2;
+  string mime_type = 3;
+}
+
+message DragStarted {
+  uint32 view = 1;
+  repeated TransferData data = 2;
+  DragActions actions = 3;
+  Bitmap image = 4;
+  // From the image's corner to the pointer.
+  Point image_offset = 5;
+}
+
+// What a drop would do at the last position; nothing is taken without an action.
+message DragAccepted {
+  uint32 view = 1;
+  DragActions action = 2;
+}

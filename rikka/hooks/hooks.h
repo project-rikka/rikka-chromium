@@ -1,9 +1,28 @@
 #ifndef RIKKA_HOOKS_HOOKS_H_
 #define RIKKA_HOOKS_HOOKS_H_
 
+#include <memory>
+
+#include "base/functional/callback_forward.h"
+#include "components/permissions/permission_prompt.h"
+#include "content/public/browser/login_delegate.h"
+
 class BrowserWindow;
 class BrowserWindowInterface;
 class ChromeBrowserMainParts;
+class GURL;
+class LoginHandler;
+class RenderViewContextMenuBase;
+
+namespace content {
+class JavaScriptDialogManager;
+class NavigationThrottleRegistry;
+class WebContents;
+}  // namespace content
+
+namespace net {
+class AuthChallengeInfo;
+}  // namespace net
 
 namespace rikka {
 
@@ -13,6 +32,22 @@ struct Hooks {
   BrowserWindow* (*create_window)(BrowserWindowInterface* browser) = nullptr;
   // Adds a part to the start and end of the browser process.
   void (*add_main_parts)(ChromeBrowserMainParts* parts) = nullptr;
+  // Adds what decides about navigations.
+  void (*add_throttles)(content::NavigationThrottleRegistry& registry) = nullptr;
+
+  // Hears of the link under the pointer, which is empty when there is none.
+  void (*set_hovered_link)(content::WebContents* contents, const GURL& link) = nullptr;
+
+  // What shows the dialogs of pages, the prompts for permissions and passwords, and the context menus.
+  content::JavaScriptDialogManager* (*javascript_dialogs)() = nullptr;
+  std::unique_ptr<permissions::PermissionPrompt> (*create_permission_prompt)(
+      content::WebContents* contents,
+      permissions::PermissionPrompt::Delegate* delegate) = nullptr;
+  std::unique_ptr<LoginHandler> (*create_login_handler)(
+      const net::AuthChallengeInfo& challenge,
+      content::WebContents* contents,
+      content::LoginDelegate::LoginAuthRequiredCallback callback) = nullptr;
+  void (*show_menu)(std::unique_ptr<RenderViewContextMenuBase> menu) = nullptr;
 };
 
 Hooks& GetHooks();

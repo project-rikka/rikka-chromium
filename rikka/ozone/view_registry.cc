@@ -45,7 +45,7 @@ void ViewRegistry::SetScreen(Screen* screen) {
   screen_ = screen;
 }
 
-void ViewRegistry::Handle(const engine::ToEngine& message) {
+void ViewRegistry::Handle(const engine::ToEngine& message, Packet& packet) {
   // A view may be gone by the time a message for it arrives.
   switch (message.message_case()) {
     case engine::ToEngine::kScreens:
@@ -111,6 +111,31 @@ void ViewRegistry::Handle(const engine::ToEngine& message) {
     case engine::ToEngine::kDeleteSurroundingText:
       if (TextInput* input = FindTextInput(message.delete_surrounding_text().view())) {
         input->DeleteSurrounding(message.delete_surrounding_text());
+      }
+      break;
+    case engine::ToEngine::kDragEntered:
+      if (View* view = Find(message.drag_entered().view())) {
+        view->drag().Handle(message, packet);
+      }
+      break;
+    case engine::ToEngine::kDragMoved:
+      if (View* view = Find(message.drag_moved().view())) {
+        view->drag().Handle(message, packet);
+      }
+      break;
+    case engine::ToEngine::kDragLeft:
+      if (View* view = Find(message.drag_left().view())) {
+        view->drag().Handle(message, packet);
+      }
+      break;
+    case engine::ToEngine::kDragDropped:
+      if (View* view = Find(message.drag_dropped().view())) {
+        view->drag().Handle(message, packet);
+      }
+      break;
+    case engine::ToEngine::kDragEnded:
+      if (View* view = Find(message.drag_ended().view())) {
+        view->drag().Handle(message, packet);
       }
       break;
     default:

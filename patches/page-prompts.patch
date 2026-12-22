@@ -1,0 +1,102 @@
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index f36f7bd32..277cd0f56 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -106,6 +106,7 @@
+ #include "third_party/blink/public/mojom/frame/fullscreen.mojom.h"
+ #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom.h"
+ #include "third_party/blink/public/mojom/window_features/window_features.mojom.h"
++#include "rikka/hooks/hooks.h"
+ #include "ui/base/base_window.h"
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+ #include "ui/base/page_transition_types.h"
+@@ -868,6 +869,10 @@ void BrowserWebContentsDelegate::SetContentsBounds(content::WebContents* source,
+ 
+ void BrowserWebContentsDelegate::UpdateTargetURL(content::WebContents* source,
+                                                  const GURL& url) {
++  if (auto* set_hovered_link = rikka::GetHooks().set_hovered_link) {
++    set_hovered_link(source, url);
++    return;
++  }
+   std::vector<StatusBubble*> status_bubbles =
+       browser_ui_controller_->GetStatusBubbles();
+   for (StatusBubble* status_bubble : status_bubbles) {
+@@ -1186,6 +1191,9 @@ BrowserWebContentsDelegate::GetJavaScriptDialogManager(
+           actor::JavaScriptDialogInterceptor::MaybeGetForWebContents(source)) {
+     return interceptor;
+   }
++  if (auto* javascript_dialogs = rikka::GetHooks().javascript_dialogs) {
++    return javascript_dialogs();
++  }
+   return javascript_dialogs::TabModalDialogManager::FromWebContents(source);
+ }
+ 
+diff --git a/chrome/browser/ui/views/login_handler_views.cc b/chrome/browser/ui/views/login_handler_views.cc
+index 7a372a032..7fa065afc 100644
+--- a/chrome/browser/ui/views/login_handler_views.cc
++++ b/chrome/browser/ui/views/login_handler_views.cc
+@@ -19,6 +19,7 @@
+ #include "components/web_modal/web_contents_modal_dialog_manager.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "content/public/browser/web_contents.h"
++#include "rikka/hooks/hooks.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/mojom/dialog_button.mojom.h"
+ #include "ui/base/mojom/ui_base_types.mojom-shared.h"
+@@ -257,6 +258,10 @@ std::unique_ptr<LoginHandler> LoginHandler::Create(
+     const net::AuthChallengeInfo& auth_info,
+     content::WebContents* web_contents,
+     content::LoginDelegate::LoginAuthRequiredCallback auth_required_callback) {
++  if (auto* create_login_handler = rikka::GetHooks().create_login_handler) {
++    return create_login_handler(auth_info, web_contents,
++                                std::move(auth_required_callback));
++  }
+   return std::make_unique<LoginHandlerViews>(auth_info, web_contents,
+                                              std::move(auth_required_callback));
+ }
+diff --git a/chrome/browser/ui/views/permissions/permission_prompt_factory.cc b/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
+index 45a6f3cc7..d946ed2eb 100644
+--- a/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
++++ b/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
+@@ -36,6 +36,7 @@
+ #include "components/tabs/public/tab_interface.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/common/content_switches.h"
++#include "rikka/hooks/hooks.h"
+ #include "third_party/blink/public/common/features_generated.h"
+ #include "url/origin.h"
+ 
+@@ -313,6 +314,10 @@ bool ShouldShowPermissionPromptEvenIfOmniboxEditedOrEmpty(
+ std::unique_ptr<permissions::PermissionPrompt> CreatePermissionPrompt(
+     content::WebContents* web_contents,
+     permissions::PermissionPrompt::Delegate* delegate) {
++  if (auto* create_permission_prompt =
++          rikka::GetHooks().create_permission_prompt) {
++    return create_permission_prompt(web_contents, delegate);
++  }
+   if (delegate->ShouldDropCurrentRequestIfCannotShowQuietly() &&
+       IsFullScreenMode(web_contents)) {
+     return nullptr;
+diff --git a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
+index 59e46aff5..816116b46 100644
+--- a/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
++++ b/chrome/browser/ui/views/tab_contents/chrome_web_contents_view_delegate_views.cc
+@@ -23,6 +23,7 @@
+ #include "content/public/browser/user_browser_context.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/common/drop_data.h"
++#include "rikka/hooks/hooks.h"
+ #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
+ #include "ui/base/base_window.h"
+ #include "ui/base/clipboard/clipboard.h"
+@@ -95,6 +96,10 @@ ChromeWebContentsViewDelegateViews::BuildMenu(
+ 
+ void ChromeWebContentsViewDelegateViews::ShowMenu(
+     std::unique_ptr<RenderViewContextMenuBase> menu) {
++  if (auto* show_menu = rikka::GetHooks().show_menu; show_menu && menu) {
++    show_menu(std::move(menu));
++    return;
++  }
+   context_menu_ = std::move(menu);
+   if (!context_menu_) {
+     return;

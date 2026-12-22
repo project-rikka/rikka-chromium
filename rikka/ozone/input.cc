@@ -19,16 +19,6 @@ namespace {
 
 constexpr int kTouchpadFingers = 2;
 
-int ToFlags(const engine::Modifiers& modifiers) {
-  return (modifiers.shift() ? ui::EF_SHIFT_DOWN : 0) |
-         (modifiers.control() ? ui::EF_CONTROL_DOWN : 0) |
-         (modifiers.alt() ? ui::EF_ALT_DOWN : 0) |
-         (modifiers.logo() ? ui::EF_COMMAND_DOWN : 0) |
-         (modifiers.alt_graph() ? ui::EF_ALTGR_DOWN : 0) |
-         (modifiers.caps_lock() ? ui::EF_CAPS_LOCK_ON : 0) |
-         (modifiers.num_lock() ? ui::EF_NUM_LOCK_ON : 0);
-}
-
 gfx::PointF ToPoint(const engine::Point& point) {
   return gfx::PointF(point.x(), point.y());
 }
@@ -76,6 +66,16 @@ ui::KeyboardCode ToKeyboardCode(ui::DomKey key, ui::DomCode code) {
 
 }  // namespace
 
+int ToEventFlags(const engine::Modifiers& modifiers) {
+  return (modifiers.shift() ? ui::EF_SHIFT_DOWN : 0) |
+         (modifiers.control() ? ui::EF_CONTROL_DOWN : 0) |
+         (modifiers.alt() ? ui::EF_ALT_DOWN : 0) |
+         (modifiers.logo() ? ui::EF_COMMAND_DOWN : 0) |
+         (modifiers.alt_graph() ? ui::EF_ALTGR_DOWN : 0) |
+         (modifiers.caps_lock() ? ui::EF_CAPS_LOCK_ON : 0) |
+         (modifiers.num_lock() ? ui::EF_NUM_LOCK_ON : 0);
+}
+
 base::TimeTicks ToTimeTicks(uint64_t nanoseconds) {
   return base::TimeTicks() + base::Nanoseconds(static_cast<int64_t>(nanoseconds));
 }
@@ -105,8 +105,9 @@ std::unique_ptr<ui::Event> PointerState::Translate(const engine::PointerEvent& e
     default:
       return nullptr;
   }
-  flags |= buttons_ | ToFlags(event.modifiers());
+  flags |= buttons_ | ToEventFlags(event.modifiers());
   const gfx::PointF position = ToPoint(event.position());
+  position_ = position;
   auto translated = std::make_unique<ui::MouseEvent>(
       type, position, position, ToTimeTicks(event.time()), flags, changed, ToDetails(event));
   if (event.kind() == engine::PointerEvent::KIND_RELATIVE) {
@@ -114,6 +115,20 @@ std::unique_ptr<ui::Event> PointerState::Translate(const engine::PointerEvent& e
         .set_movement(gfx::Vector2dF(event.delta().x(), event.delta().y()));
   }
   return translated;
+}
+
+std::vector<std::unique_ptr<ui::Event>> PointerState::ReleaseAll() {
+  std::vector<std::unique_ptr<ui::Event>> released;
+  for (int button : {ui::EF_LEFT_MOUSE_BUTTON, ui::EF_MIDDLE_MOUSE_BUTTON,
+                     ui::EF_RIGHT_MOUSE_BUTTON}) {
+    if (buttons_ & button) {
+      released.push_back(std::make_unique<ui::MouseEvent>(ui::EventType::kMouseReleased, position_,
+                                                          position_, base::TimeTicks::Now(),
+                                                          buttons_, button));
+      buttons_ &= ~button;
+    }
+  }
+  return released;
 }
 
 std::unique_ptr<ui::Event> Translate(const engine::TouchEvent& event) {
@@ -140,7 +155,7 @@ std::unique_ptr<ui::Event> Translate(const engine::TouchEvent& event) {
       ui::PointerDetails(ui::EventPointerType::kTouch,
                          static_cast<ui::PointerId>(event.finger()), event.radius().x(),
                          event.radius().y(), event.pressure()),
-      ToFlags(event.modifiers()));
+      ToEventFlags(event.modifiers()));
 }
 
 std::unique_ptr<ui::Event> Translate(const engine::WheelEvent& event) {
@@ -149,7 +164,7 @@ std::unique_ptr<ui::Event> Translate(const engine::WheelEvent& event) {
   const gfx::PointF position = ToPoint(event.position());
   return std::make_unique<ui::MouseWheelEvent>(offset, position, position,
                                                ToTimeTicks(event.time()),
-                                               ToFlags(event.modifiers()), 0, offset);
+                                               ToEventFlags(event.modifiers()), 0, offset);
 }
 
 std::unique_ptr<ui::Event> Translate(const engine::TouchpadScrollEvent& event) {
@@ -171,7 +186,7 @@ std::unique_ptr<ui::Event> Translate(const engine::TouchpadScrollEvent& event) {
   const float dx = -event.delta().x();
   const float dy = -event.delta().y();
   return std::make_unique<ui::ScrollEvent>(type, position, position, ToTimeTicks(event.time()),
-                                           ToFlags(event.modifiers()), dx, dy, dx, dy,
+                                           ToEventFlags(event.modifiers()), dx, dy, dx, dy,
                                            kTouchpadFingers);
 }
 
@@ -196,7 +211,7 @@ std::unique_ptr<ui::Event> Translate(const engine::TouchpadPinchEvent& event) {
     details.set_scale(event.scale());
   }
   return std::make_unique<ui::GestureEvent>(event.position().x(), event.position().y(),
-                                            ToFlags(event.modifiers()),
+                                            ToEventFlags(event.modifiers()),
                                             ToTimeTicks(event.time()), details);
 }
 
@@ -204,7 +219,7 @@ std::unique_ptr<ui::Event> Translate(const engine::KeyEvent& event) {
   const ui::DomCode code =
       ui::KeycodeConverter::EvdevCodeToDomCode(static_cast<int>(event.code()));
   const ui::DomKey key = ui::KeycodeConverter::KeyStringToDomKey(event.key());
-  const int flags = ToFlags(event.modifiers()) | (event.repeat() ? ui::EF_IS_REPEAT : 0);
+  const int flags = ToEventFlags(event.modifiers()) | (event.repeat() ? ui::EF_IS_REPEAT : 0);
   auto translated = std::make_unique<ui::KeyEvent>(
       event.pressed() ? ui::EventType::kKeyPressed : ui::EventType::kKeyReleased,
       ToKeyboardCode(key, code), code, flags, key, ToTimeTicks(event.time()));

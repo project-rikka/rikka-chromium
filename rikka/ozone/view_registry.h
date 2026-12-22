@@ -5,6 +5,7 @@
 #include <map>
 
 #include "base/memory/raw_ptr.h"
+#include "rikka/channel/packet.h"
 #include "rikka/protocol/engine.pb.h"
 #include "ui/gfx/native_ui_types.h"
 
@@ -31,7 +32,7 @@ class ViewRegistry {
 
   void SetScreen(Screen* screen);
 
-  void Handle(const engine::ToEngine& message);
+  void Handle(const engine::ToEngine& message, Packet& packet);
 
  private:
   TextInput* FindTextInput(uint32_t view) const;

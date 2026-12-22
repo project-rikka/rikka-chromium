@@ -32,9 +32,6 @@ jobs:
           gh run download "$run" --name source --dir "$RUNNER_TEMP"
           python3 tools/engine.py unpack-source "$RUNNER_TEMP/source.tar.zst"
           rm "$RUNNER_TEMP/source.tar.zst"
-          # Sources prepared before the record of applied patches existed carry this one.
-          [[ -d /home/runner/engine/src/rikka_patches ]] ||
-            install -D patches/gn-root.patch /home/runner/engine/src/rikka_patches/gn-root.patch
       - run: python3 tools/engine.py configure
       - uses: ./.github/actions/restore-cache
         with:

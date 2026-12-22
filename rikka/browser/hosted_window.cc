@@ -3,10 +3,16 @@
 #include <optional>
 #include <utility>
 
+#include "base/logging.h"
+#include "base/no_destructor.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/tab_list/tab_removed_reason.h"
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/create_browser_window.h"
+#include "chrome/browser/ui/browser_window_state.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_hide_callback.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_bubble_type.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
@@ -19,23 +25,40 @@
 #include "content/public/browser/eye_dropper.h"
 #include "content/public/browser/keyboard_event_processing_result.h"
 #include "content/public/browser/web_contents.h"
+#include "rikka/browser/profile_service.h"
 #include "rikka/browser/tab_page.h"
+#include "rikka/browser/tab_status.h"
 #include "rikka/channel/host_connection.h"
 #include "rikka/ozone/key_serial.h"
 #include "rikka/protocol/engine.pb.h"
 #include "ui/aura/window.h"
+#include "ui/base/accelerators/accelerator.h"
 #include "ui/base/mojom/window_show_state.mojom.h"
+#include "ui/content_accelerators/accelerator_util.h"
 #include "ui/events/event.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/native_theme/native_theme.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/widget/widget.h"
 
 namespace rikka {
 
 namespace {
 
+uint32_t g_key = 0;
 uint32_t g_request = 0;
+
+std::map<uint32_t, raw_ptr<HostedWindow>>& NamedWindows() {
+  static base::NoDestructor<std::map<uint32_t, raw_ptr<HostedWindow>>> windows;
+  return *windows;
+}
+
+// Pages on their way from one window to another.
+std::map<tabs::TabInterface*, std::unique_ptr<TabPage>>& MovingPages() {
+  static base::NoDestructor<std::map<tabs::TabInterface*, std::unique_ptr<TabPage>>> pages;
+  return *pages;
+}
 
 engine::WindowOpened::Kind ToMessage(BrowserWindowInterface::Type type) {
   switch (type) {
@@ -57,16 +80,55 @@ engine::WindowOpened::Kind ToMessage(BrowserWindowInterface::Type type) {
 HostedWindow::ScopedRequest::ScopedRequest(uint32_t request) : reset_(&g_request, request) {}
 HostedWindow::ScopedRequest::~ScopedRequest() = default;
 
+HostedWindow* HostedWindow::Open(uint32_t key, bool incognito) {
+  if (auto found = NamedWindows().find(key); found != NamedWindows().end()) {
+    return found->second;
+  }
+  Profile* profile = ProfileManager::GetLastUsedProfile();
+  if (incognito) {
+    profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
+  }
+  base::AutoReset<uint32_t> named(&g_key, key);
+  BrowserWindowInterface* browser =
+      CreateBrowserWindow(BrowserWindowCreateParams(*profile, /*from_user_gesture=*/true));
+  if (!browser) {
+    LOG(ERROR) << "failed to open a window";
+    return nullptr;
+  }
+  browser->GetWindow()->ShowInactive();
+  return NamedWindows().at(key);
+}
+
+HostedWindow* HostedWindow::Find(int32_t id) {
+  BrowserWindowInterface* browser =
+      BrowserWindowInterface::FromSessionID(SessionID::FromSerializedValue(id));
+  return browser ? static_cast<HostedWindow*>(BrowserWindow::FromBrowser(browser)) : nullptr;
+}
+
 HostedWindow::HostedWindow(BrowserWindowInterface& browser)
     : browser_(browser),
+      key_(std::exchange(g_key, 0)),
       location_bar_(std::make_unique<HostedLocationBar>(browser)),
-      side_panel_(std::make_unique<HostedSidePanel>(browser)) {
+      side_panel_(std::make_unique<HostedSidePanel>(browser)),
+      extensions_(std::make_unique<HostedExtensions>(browser)) {
+  if (key_) {
+    NamedWindows()[key_] = this;
+  }
+  ProfileService::Ensure(*browser_->GetProfile());
+
   engine::FromEngine message;
   engine::WindowOpened* opened = message.mutable_window_opened();
   opened->set_window(browser_->GetSessionID().id());
   opened->set_kind(ToMessage(browser_->GetType()));
   opened->set_incognito(browser_->GetProfile()->IsOffTheRecord());
-  opened->set_request(std::exchange(g_request, 0));
+  opened->set_window_key(key_);
+  if (browser_->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
+    gfx::Rect bounds;
+    ui::mojom::WindowShowState state = ui::mojom::WindowShowState::kDefault;
+    chrome::GetSavedWindowBoundsAndShowState(&*browser_, &bounds, &state);
+    opened->set_width(static_cast<uint32_t>(bounds.width()));
+    opened->set_height(static_cast<uint32_t>(bounds.height()));
+  }
   HostConnection::Get().Send(message);
   browser_->GetTabStripModel()->AddObserver(this);
 }
@@ -75,7 +137,12 @@ HostedWindow::~HostedWindow() {
   dialog_observers_.Notify(&web_modal::ModalDialogHostObserver::OnHostDestroying);
   browser_->GetFeatures().TearDownPreBrowserWindowDestruction();
   browser_->GetTabStripModel()->RemoveObserver(this);
+  extensions_.reset();
+  side_panel_.reset();
   pages_.clear();
+  if (key_) {
+    NamedWindows().erase(key_);
+  }
   engine::FromEngine message;
   message.mutable_window_closed()->set_window(browser_->GetSessionID().id());
   HostConnection::Get().Send(message);
@@ -86,9 +153,15 @@ TabPage* HostedWindow::ActivePage() const {
   return found == pages_.end() ? nullptr : found->second.get();
 }
 
-void HostedWindow::AddPage(tabs::TabInterface& tab, int index) {
+void HostedWindow::AddPage(tabs::TabInterface& tab, int index, bool active) {
+  if (auto moving = MovingPages().extract(&tab)) {
+    moving.mapped()->EnterWindow(*browser_);
+    moving.mapped()->SendMoved(index);
+    pages_.insert(std::move(moving));
+    return;
+  }
   auto page = std::make_unique<TabPage>(*browser_, tab);
-  page->SendOpened(static_cast<uint32_t>(index));
+  page->Announce(index, active, std::exchange(g_request, 0));
   pages_.insert_or_assign(&tab, std::move(page));
 }
 
@@ -99,18 +172,21 @@ void HostedWindow::OnTabStripModelChanged(TabStripModel* tab_strip_model,
     case TabStripModelChange::kInserted:
       for (const TabStripModelChange::ContentsWithIndex& inserted :
            change.GetInsert()->contents) {
-        AddPage(*inserted.tab, inserted.index);
+        AddPage(*inserted.tab, inserted.index, inserted.index == tab_strip_model->active_index());
       }
       break;
     case TabStripModelChange::kRemoved:
       for (const TabStripModelChange::RemovedTab& removed : change.GetRemove()->contents) {
-        pages_.erase(removed.tab);
+        auto page = pages_.extract(removed.tab);
+        if (page && removed.remove_reason == TabRemovedReason::kInsertedIntoOtherTabStrip) {
+          MovingPages().insert(std::move(page));
+        }
       }
       break;
     case TabStripModelChange::kMoved: {
       auto moved = pages_.find(change.GetMove()->tab);
       if (moved != pages_.end()) {
-        moved->second->SendMoved(static_cast<uint32_t>(change.GetMove()->to_index));
+        moved->second->SendMoved(change.GetMove()->to_index);
       }
       break;
     }
@@ -128,13 +204,15 @@ void HostedWindow::OnTabStripModelChanged(TabStripModel* tab_strip_model,
     if (TabPage* page = ActivePage()) {
       page->SendActivated();
     }
+    extensions_->Update();
   }
 }
 
 void HostedWindow::OnTabChangedAt(tabs::TabInterface* tab, TabChangeType change_type) {
   auto changed = pages_.find(tab);
   if (changed != pages_.end()) {
-    changed->second->SendChanged();
+    changed->second->status().SendState();
+    extensions_->Update();
   }
 }
 
@@ -363,8 +441,21 @@ void HostedWindow::HandleDragEnded() {}
 
 content::KeyboardEventProcessingResult HostedWindow::PreHandleKeyboardEvent(
     const input::NativeWebKeyboardEvent& event) {
-  // The host keeps the shortcuts that no page may take from reaching the engine.
-  return content::KeyboardEventProcessingResult::NOT_HANDLED;
+  using Result = content::KeyboardEventProcessingResult;
+  if (event.GetType() != blink::WebInputEvent::Type::kRawKeyDown) {
+    return Result::NOT_HANDLED;
+  }
+  // The shortcuts of extensions come before the page. The host keeps its own from reaching the engine.
+  const ui::Accelerator accelerator = ui::GetAcceleratorFromNativeWebKeyboardEvent(event);
+  if (extensions_->Press(accelerator)) {
+    return Result::HANDLED;
+  }
+  const TabPage* page = ActivePage();
+  views::FocusManager* focus = page ? page->widget().GetFocusManager() : nullptr;
+  if (focus && focus->HasPriorityHandler(accelerator) && focus->ProcessAccelerator(accelerator)) {
+    return Result::HANDLED;
+  }
+  return Result::NOT_HANDLED;
 }
 
 bool HostedWindow::HandleKeyboardEvent(const input::NativeWebKeyboardEvent& event) {

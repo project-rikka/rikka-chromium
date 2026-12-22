@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+index ff67d9b69..216ef53ff 100644
+--- a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
++++ b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+@@ -81,6 +81,7 @@
+ #include "content/public/common/content_switches.h"
+ #include "extensions/buildflags/buildflags.h"
+ #include "extensions/common/extension_features.h"
++#include "rikka/hooks/hooks.h"
+ #include "pdf/buildflags.h"
+ #include "services/network/public/mojom/referrer_policy.mojom.h"
+ #include "third_party/blink/public/common/features.h"
+@@ -298,6 +299,10 @@ void CreateAndAddChromeThrottlesForNavigation(
+     return;
+   }
+ 
++  if (auto* add_throttles = rikka::GetHooks().add_throttles) {
++    add_throttles(registry);
++  }
++
+   if (handle.IsInMainFrame()) {
+     // MetricsNavigationThrottle requires that it runs before
+     // NavigationThrottles that may delay or cancel navigations, so only

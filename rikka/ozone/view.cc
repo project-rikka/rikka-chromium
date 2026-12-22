@@ -1,17 +1,13 @@
 #include "rikka/ozone/view.h"
 
-#include <sys/mman.h>
-
 #include <utility>
 #include <vector>
 
-#include "base/files/file_util.h"
 #include "base/files/scoped_file.h"
 #include "base/logging.h"
 #include "rikka/channel/host_connection.h"
+#include "rikka/ozone/transfer.h"
 #include "rikka/ozone/view_registry.h"
-#include "third_party/skia/include/core/SkBitmap.h"
-#include "third_party/skia/include/core/SkImageInfo.h"
 #include "ui/base/cursor/cursor_factory.h"
 #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
 #include "ui/events/event.h"
@@ -24,8 +20,6 @@
 namespace rikka {
 
 namespace {
-
-constexpr int kBytesPerPixel = 4;
 
 gfx::Point& LastPointerPosition() {
   static gfx::Point position;
@@ -56,28 +50,14 @@ void ToMessage(const gfx::Rect& rect, engine::Rect& message) {
   message.set_height(static_cast<uint32_t>(rect.height()));
 }
 
-base::ScopedFD CopyPixels(const SkBitmap& bitmap) {
-  const SkImageInfo info = SkImageInfo::Make(bitmap.width(), bitmap.height(),
-                                             kBGRA_8888_SkColorType, kPremul_SkAlphaType);
-  const size_t stride = static_cast<size_t>(bitmap.width()) * kBytesPerPixel;
-  std::vector<uint8_t> pixels(stride * static_cast<size_t>(bitmap.height()));
-  if (!bitmap.readPixels(info, pixels.data(), stride, 0, 0)) {
-    return base::ScopedFD();
-  }
-  base::ScopedFD memory(memfd_create("rikka-cursor", MFD_CLOEXEC));
-  if (!memory.is_valid() || !base::WriteFileDescriptor(memory.get(), pixels)) {
-    return base::ScopedFD();
-  }
-  return memory;
-}
-
 }  // namespace
 
 View::View(ViewRegistry& views,
            ui::PlatformWindowDelegate* delegate,
            const ui::PlatformWindowInitProperties& properties)
-    : views_(views), delegate_(delegate), bounds_(properties.bounds) {
+    : views_(views), delegate_(delegate), bounds_(properties.bounds), drag_(*this) {
   widget_ = views_->Add(this);
+  ui::SetWmDragHandler(this, &drag_);
   // A popup is as dense as the view it belongs to until the host says otherwise.
   if (const View* parent = views_->Find(properties.parent_widget)) {
     scale_ = parent->scale();
@@ -164,6 +144,16 @@ void View::HandlePointer(const engine::PointerEvent& event) {
     RememberPointer(event.position());
   }
   Dispatch(pointer_.Translate(event));
+}
+
+void View::ReleaseButtons() {
+  for (std::unique_ptr<ui::Event>& event : pointer_.ReleaseAll()) {
+    auto alive = weak_factory_.GetWeakPtr();
+    Dispatch(std::move(event));
+    if (!alive) {
+      return;
+    }
+  }
 }
 
 void View::HandleTouch(const engine::TouchEvent& event) {
@@ -327,15 +317,12 @@ void View::SetCursor(scoped_refptr<ui::PlatformCursor> cursor) {
     return;
   }
 
-  base::ScopedFD pixels = CopyPixels(bitmap->bitmap());
+  engine::CursorChanged::Image* image = changed->mutable_image();
+  base::ScopedFD pixels = WriteBitmap(bitmap->bitmap(), *image->mutable_bitmap());
   if (!pixels.is_valid()) {
-    PLOG(ERROR) << "failed to copy a cursor";
     return;
   }
-  engine::CursorChanged::Image* image = changed->mutable_image();
   image->mutable_bitmap()->set_fd(0);
-  image->mutable_bitmap()->set_width(static_cast<uint32_t>(bitmap->bitmap().width()));
-  image->mutable_bitmap()->set_height(static_cast<uint32_t>(bitmap->bitmap().height()));
   image->mutable_hotspot()->set_x(static_cast<float>(bitmap->hotspot().x()));
   image->mutable_hotspot()->set_y(static_cast<float>(bitmap->hotspot().y()));
   image->set_scale(bitmap->cursor_image_scale_factor());
