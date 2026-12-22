@@ -38,7 +38,7 @@ jobs:
       - run: python3 tools/engine.py configure
       - uses: ./.github/actions/restore-cache
         with:
-          names: source 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 check
+          names: source 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 link check
       - id: check
         run: python3 tools/engine.py check
       - uses: ./.github/actions/finish

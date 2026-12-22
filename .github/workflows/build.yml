@@ -115,7 +115,14 @@ jobs:
             tar --extract --file "$cache" --directory /home/runner/engine/ccache
             rm "$cache"
           done
-          ccache --zero-stats
           df -h /
+      - uses: ./.github/actions/restore-cache
+        with:
+          names: link
 
       - uses: ./.github/actions/finish
+      - uses: ./.github/actions/save-cache
+        if: always()
+        with:
+          name: link
+          folder: thinlto

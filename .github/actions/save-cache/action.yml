@@ -5,14 +5,19 @@ inputs:
   name:
     description: Name of the cache.
     required: true
+  folder:
+    description: The part of the cache to leave, for a job that adds only to that.
+    default: .
 
 runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        FOLDER: ${{ inputs.folder }}
       run: |
         ccache --evict-older-than 14d
-        tar --create --file "$RUNNER_TEMP/ccache.tar" --directory /home/runner/engine/ccache .
+        tar --create --file "$RUNNER_TEMP/ccache.tar" --directory /home/runner/engine/ccache "$FOLDER"
         ls -l "$RUNNER_TEMP/ccache.tar"
     - uses: actions/upload-artifact@v7
       with:

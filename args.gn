@@ -9,9 +9,8 @@ symbol_level = 0
 blink_symbol_level = 0
 v8_symbol_level = 0
 
-# CFI only exists together with ThinLTO, whose link does not fit a hosted runner's memory and time.
-is_cfi = false
-use_thin_lto = false
+is_cfi = true
+use_thin_lto = true
 
 # ccache cannot cache compiles that read module files or run the Chromium style plugin.
 cc_wrapper = "ccache"

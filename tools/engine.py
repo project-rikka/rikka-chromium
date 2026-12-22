@@ -18,6 +18,8 @@ WORK = Path("/home/runner/engine")
 SOURCE = WORK / "src"
 DEPOT_TOOLS = WORK / "depot_tools"
 CACHE = WORK / "ccache"
+# What links compile, which the workflows keep together with what ccache holds.
+LINK_CACHE = CACHE / "thinlto"
 BUILD = "out/engine"
 TARGET = "chrome"
 SHARDED_OBJECTS = SOURCE / BUILD / "sharded_objects.txt"
@@ -95,6 +97,10 @@ def configure(_):
     shutil.copytree(REPOSITORY / "rikka", overlay)
     build = SOURCE / BUILD
     build.mkdir(parents=True, exist_ok=True)
+    LINK_CACHE.mkdir(parents=True, exist_ok=True)
+    link_cache = build / "thinlto-cache"
+    if not link_cache.is_symlink():
+        link_cache.symlink_to(LINK_CACHE)
     shutil.copy(REPOSITORY / "args.gn", build / "args.gn")
     run("buildtools/linux64/gn", "gen", BUILD, "--fail-on-unused-args")
 
@@ -109,7 +115,7 @@ def pack_source(options):
 
 
 def unpack_source(options):
-    WORK.mkdir(parents=True, exist_ok=True)
+    LINK_CACHE.mkdir(parents=True, exist_ok=True)
     run("tar", "--extract", "--use-compress-program=zstd -T0", "--file", options.archive, cwd=WORK)
 
 
