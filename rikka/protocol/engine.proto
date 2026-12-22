@@ -79,6 +79,7 @@ message ToEngine {
     CommandDownload command_download = 205;
     CommandExtension command_extension = 206;
     ClickExtension click_extension = 207;
+    Preconnect preconnect = 208;
   }
 }
 

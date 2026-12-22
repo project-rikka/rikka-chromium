@@ -8,7 +8,8 @@ class RenderViewContextMenuBase;
 namespace rikka {
 
 // Has the host show the context menu of a page, with the items that Chromium and its extensions put into it.
-void ShowPageMenu(std::unique_ptr<RenderViewContextMenuBase> menu);
+// Returns false and leaves the menu alone when no tab shows the page, as for docked DevTools.
+bool ShowPageMenu(std::unique_ptr<RenderViewContextMenuBase>& menu);
 
 }  // namespace rikka
 

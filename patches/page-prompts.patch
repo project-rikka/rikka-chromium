@@ -93,8 +93,8 @@ index 59e46aff5..816116b46 100644
  
  void ChromeWebContentsViewDelegateViews::ShowMenu(
      std::unique_ptr<RenderViewContextMenuBase> menu) {
-+  if (auto* show_menu = rikka::GetHooks().show_menu; show_menu && menu) {
-+    show_menu(std::move(menu));
++  if (auto* show_menu = rikka::GetHooks().show_menu; show_menu && menu && show_menu(menu)) {
++    context_menu_.reset();
 +    return;
 +  }
    context_menu_ = std::move(menu);

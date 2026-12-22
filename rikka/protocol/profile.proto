@@ -96,6 +96,12 @@ message ClickExtension {
   string extension = 2;
 }
 
+// Connects to the site that the person is likely to go to next.
+message Preconnect {
+  string url = 1;
+  bool incognito = 2;
+}
+
 // Engine to host.
 
 message Permissions {

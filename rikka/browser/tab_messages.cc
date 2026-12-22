@@ -268,7 +268,7 @@ void HandleTabMessage(const engine::ToEngine& message) {
       break;
     case engine::ToEngine::kCommandTab:
       With(message.command_tab().tab(),
-           [&](TabPage& page) { Command(page.contents(), message.command_tab().command()); });
+           [&](TabPage& page) { Command(page, message.command_tab().command()); });
       break;
     case engine::ToEngine::kSetZoom:
       With(message.set_zoom().tab(), [&](TabPage& page) {

@@ -76,6 +76,23 @@ message MenuRequest {
       KIND_SUBMENU = 5;
       KIND_TITLE = 6;
     }
+    // What the host needs to know a command by, since labels are for people.
+    enum Role {
+      ROLE_NONE = 0;
+      // The label is a word in place of the misspelt one.
+      ROLE_SUGGESTION = 1;
+      ROLE_ADD_TO_DICTIONARY = 2;
+      ROLE_SAVE_LINK = 3;
+      ROLE_SAVE_IMAGE = 4;
+      ROLE_COPY_IMAGE = 5;
+      ROLE_SAVE_MEDIA = 6;
+      ROLE_PICTURE_IN_PICTURE = 7;
+      ROLE_LOOP = 8;
+      ROLE_CONTROLS = 9;
+      ROLE_COPY_LINK_TO_TEXT = 10;
+      ROLE_RELOAD_FRAME = 11;
+      ROLE_INSPECT = 12;
+    }
     Kind kind = 1;
     int32 command = 2;
     string label = 3;
@@ -86,6 +103,7 @@ message MenuRequest {
     repeated Item items = 7;
     // An extension or the page added it.
     bool foreign = 8;
+    Role role = 9;
   }
   uint32 view = 1;
   Point position = 2;
@@ -94,12 +112,10 @@ message MenuRequest {
   string link_text = 5;
   string source_url = 6;
   string selection = 7;
-  string misspelling = 8;
-  repeated string suggestions = 9;
-  bool editable = 10;
-  string frame_url = 11;
+  bool editable = 8;
+  string frame_url = 9;
   // The menu that Chromium itself would show.
-  repeated Item items = 12;
+  repeated Item items = 10;
 }
 
 message Request {

@@ -56,6 +56,7 @@ class HostedExtensions : public ExtensionsContainer, public ToolbarActionsModel:
   struct Action {
     Action();
     Action(Action&&);
+    Action& operator=(Action&&);
     ~Action();
 
     std::unique_ptr<ExtensionActionViewModel> model;

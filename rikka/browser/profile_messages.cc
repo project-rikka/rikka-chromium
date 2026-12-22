@@ -9,10 +9,13 @@
 #include "base/logging.h"
 #include "base/scoped_observation.h"
 #include "base/time/time.h"
+#include "base/unguessable_token.h"
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/browsing_data/chrome_browsing_data_remover_constants.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
+#include "chrome/browser/predictors/loading_predictor.h"
+#include "chrome/browser/predictors/loading_predictor_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "components/content_settings/core/browser/content_settings_registry.h"
@@ -145,6 +148,17 @@ void ListPermissions(const engine::ListPermissions& request) {
   HostConnection::Get().Send(message);
 }
 
+void Preconnect(const engine::Preconnect& request) {
+  Profile* profile = ProfileOf(request.incognito());
+  predictors::LoadingPredictor* predictor =
+      profile ? predictors::LoadingPredictorFactory::GetForProfile(profile) : nullptr;
+  if (predictor) {
+    predictor->PrepareForPageLoad(/*initiator_origin=*/std::nullopt, GURL(request.url()),
+                                  predictors::HintOrigin::OMNIBOX,
+                                  base::UnguessableToken::Null(), /*preconnectable=*/true);
+  }
+}
+
 // Clears what the host names, tells it and is gone.
 class Clearing : public Remover::Observer {
  public:
@@ -240,6 +254,9 @@ void HandleProfileMessage(const engine::ToEngine& message) {
       break;
     case engine::ToEngine::kClearData:
       Clearing::Start(message.clear_data());
+      break;
+    case engine::ToEngine::kPreconnect:
+      Preconnect(message.preconnect());
       break;
     case engine::ToEngine::kStartDownload:
       Downloads::Start(message.start_download());

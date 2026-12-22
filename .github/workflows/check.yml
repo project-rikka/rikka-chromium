@@ -35,9 +35,13 @@ jobs:
       - run: python3 tools/engine.py configure
       - uses: ./.github/actions/restore-cache
         with:
-          names: source 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 link check
+          names: source check
       - id: check
         run: python3 tools/engine.py check
+      - name: Take over the caches of the whole build
+        uses: ./.github/actions/restore-cache
+        with:
+          names: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 link
       - uses: ./.github/actions/finish
       - uses: ./.github/actions/save-cache
         if: always() && steps.check.outcome != 'skipped'

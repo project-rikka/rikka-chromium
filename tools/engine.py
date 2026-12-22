@@ -220,6 +220,8 @@ def pack(options):
     for path in sorted(tree.rglob("*")):
         if path.is_file() and path.open("rb").read(4) == b"\x7fELF":
             run("third_party/llvm-build/Release+Asserts/bin/llvm-strip", "--strip-unneeded", path)
+            # The host's distribution brings these.
+            run("third_party/llvm-build/Release+Asserts/bin/llvm-readelf", "--needed-libs", path)
     run(
         "tar", "--create", "--sort=name", "--owner=0", "--group=0", "--numeric-owner", "--mtime=@0",
         "--use-compress-program=zstd -T0 -19", "--file", options.archive, tree.name, cwd=tree.parent,

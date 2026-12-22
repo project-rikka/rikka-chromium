@@ -47,7 +47,8 @@ struct Hooks {
       const net::AuthChallengeInfo& challenge,
       content::WebContents* contents,
       content::LoginDelegate::LoginAuthRequiredCallback callback) = nullptr;
-  void (*show_menu)(std::unique_ptr<RenderViewContextMenuBase> menu) = nullptr;
+  // Takes the menu and returns true, unless Chromium has to show it itself.
+  bool (*show_menu)(std::unique_ptr<RenderViewContextMenuBase>& menu) = nullptr;
 };
 
 Hooks& GetHooks();

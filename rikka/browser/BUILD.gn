@@ -54,6 +54,7 @@ source_set("browser") {
 
   deps = [
     "//base",
+    "//chrome/app:command_ids",
     "//chrome/browser",
     "//chrome/browser:chrome_browser_main",
     "//chrome/browser:main_extra_parts",
@@ -62,6 +63,7 @@ source_set("browser") {
     "//chrome/browser/devtools",
     "//chrome/browser/extensions",
     "//chrome/browser/lifetime",
+    "//chrome/browser/predictors",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/profiles:profile_manager",
     "//chrome/browser/tab_list",

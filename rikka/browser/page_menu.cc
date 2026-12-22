@@ -6,6 +6,7 @@
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/extensions/context_menu_matcher.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
 #include "content/public/browser/context_menu_params.h"
@@ -13,6 +14,7 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "rikka/browser/host_requests.h"
 #include "rikka/browser/images.h"
+#include "rikka/browser/tab_page.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
@@ -75,6 +77,39 @@ bool IsForeign(int command) {
          RenderViewContextMenuBase::IsContentCustomCommandId(command);
 }
 
+engine::MenuRequest::Item::Role RoleOf(int command) {
+  using Item = engine::MenuRequest::Item;
+  if (command >= IDC_SPELLCHECK_SUGGESTION_0 && command < IDC_SPELLCHECK_LANGUAGES_FIRST) {
+    return Item::ROLE_SUGGESTION;
+  }
+  switch (command) {
+    case IDC_SPELLCHECK_ADD_TO_DICTIONARY:
+      return Item::ROLE_ADD_TO_DICTIONARY;
+    case IDC_CONTENT_CONTEXT_SAVELINKAS:
+      return Item::ROLE_SAVE_LINK;
+    case IDC_CONTENT_CONTEXT_SAVEIMAGEAS:
+      return Item::ROLE_SAVE_IMAGE;
+    case IDC_CONTENT_CONTEXT_COPYIMAGE:
+      return Item::ROLE_COPY_IMAGE;
+    case IDC_CONTENT_CONTEXT_SAVEAVAS:
+      return Item::ROLE_SAVE_MEDIA;
+    case IDC_CONTENT_CONTEXT_PICTUREINPICTURE:
+      return Item::ROLE_PICTURE_IN_PICTURE;
+    case IDC_CONTENT_CONTEXT_LOOP:
+      return Item::ROLE_LOOP;
+    case IDC_CONTENT_CONTEXT_CONTROLS:
+      return Item::ROLE_CONTROLS;
+    case IDC_CONTENT_CONTEXT_COPYLINKTOTEXT:
+      return Item::ROLE_COPY_LINK_TO_TEXT;
+    case IDC_CONTENT_CONTEXT_RELOADFRAME:
+      return Item::ROLE_RELOAD_FRAME;
+    case IDC_CONTENT_CONTEXT_INSPECTELEMENT:
+      return Item::ROLE_INSPECT;
+    default:
+      return Item::ROLE_NONE;
+  }
+}
+
 template <typename Items>
 void AddItems(const ui::MenuModel& model, Items* items) {
   for (size_t i = 0; i < model.GetItemCount(); ++i) {
@@ -94,6 +129,7 @@ void AddItems(const ui::MenuModel& model, Items* items) {
     item->set_enabled(model.IsEnabledAt(i));
     item->set_checked(model.IsItemCheckedAt(i));
     item->set_foreign(IsForeign(item->command()));
+    item->set_role(RoleOf(item->command()));
     if (const ui::ImageModel icon = model.GetIconAt(i); icon.IsImage()) {
       item->set_icon(EncodeImage(icon.GetImage().AsImageSkia()));
     }
@@ -147,10 +183,6 @@ class PageMenu : public content::WebContentsObserver {
     request->set_link_text(base::UTF16ToUTF8(params.link_text));
     request->set_source_url(params.src_url.possibly_invalid_spec());
     request->set_selection(base::UTF16ToUTF8(params.selection_text));
-    request->set_misspelling(base::UTF16ToUTF8(params.misspelled_word));
-    for (const std::u16string& suggestion : params.dictionary_suggestions) {
-      request->add_suggestions(base::UTF16ToUTF8(suggestion));
-    }
     request->set_editable(params.is_editable);
     request->set_frame_url(params.frame_url.possibly_invalid_spec());
     AddItems(menu_->menu_model(), request->mutable_items());
@@ -174,8 +206,12 @@ class PageMenu : public content::WebContentsObserver {
 
 }  // namespace
 
-void ShowPageMenu(std::unique_ptr<RenderViewContextMenuBase> menu) {
+bool ShowPageMenu(std::unique_ptr<RenderViewContextMenuBase>& menu) {
+  if (!TabPage::Showing(menu->GetWebContents())) {
+    return false;
+  }
   PageMenu::Show(std::move(menu));
+  return true;
 }
 
 }  // namespace rikka

@@ -92,6 +92,7 @@ class ActionDelegate : public ExtensionActionDelegate, public extensions::Extens
 
 HostedExtensions::Action::Action() = default;
 HostedExtensions::Action::Action(Action&&) = default;
+HostedExtensions::Action& HostedExtensions::Action::operator=(Action&&) = default;
 HostedExtensions::Action::~Action() = default;
 
 HostedExtensions::HostedExtensions(BrowserWindowInterface& browser)
