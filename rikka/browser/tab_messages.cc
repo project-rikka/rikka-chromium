@@ -229,6 +229,7 @@ void With(int32_t tab, Action action) {
 }  // namespace
 
 void HandleTabMessage(const engine::ToEngine& message) {
+  const HostedWindow::ScopedHostAction acting;
   switch (message.message_case()) {
     case engine::ToEngine::kOpenTab:
       OpenTab(message.open_tab());

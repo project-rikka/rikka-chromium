@@ -112,14 +112,14 @@ void PageFilterAgent::DidCreateDocumentElement() {
   if (!changes->script.empty()) {
     // The script may take the frame away, and this with it.
     render_frame()->GetWebFrame()->ExecuteScript(
-        blink::WebScriptSource(blink::WebString::FromUTF8(changes->script)));
+        blink::WebScriptSource(blink::WebString::FromUtf8(changes->script)));
   }
 }
 
 void PageFilterAgent::InsertStyle(const std::string& style) {
   if (!style.empty()) {
     render_frame()->GetWebFrame()->GetDocument().InsertStyleSheet(
-        blink::WebString::FromUTF8(style), nullptr, blink::WebCssOrigin::kUser);
+        blink::WebString::FromUtf8(style), nullptr, blink::WebCssOrigin::kUser);
   }
 }
 
@@ -129,7 +129,7 @@ void PageFilterAgent::WatchNames() {
   v8::HandleScope handles(isolate);
   const v8::Local<v8::Value> watcher = frame->ExecuteScriptInIsolatedWorldAndReturnValue(
       ISOLATED_WORLD_ID_CHROME_INTERNAL,
-      blink::WebScriptSource(blink::WebString::FromUTF8(kNameWatcher)),
+      blink::WebScriptSource(blink::WebString::FromUtf8(kNameWatcher)),
       blink::BackForwardCacheAware::kAllow);
   if (watcher.IsEmpty() || !watcher->IsFunction()) {
     return;

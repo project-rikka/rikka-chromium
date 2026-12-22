@@ -48,6 +48,7 @@ namespace {
 
 uint32_t g_key = 0;
 uint32_t g_request = 0;
+bool g_host_acts = false;
 
 std::map<uint32_t, raw_ptr<HostedWindow>>& NamedWindows() {
   static base::NoDestructor<std::map<uint32_t, raw_ptr<HostedWindow>>> windows;
@@ -79,6 +80,9 @@ engine::WindowOpened::Kind ToMessage(BrowserWindowInterface::Type type) {
 
 HostedWindow::ScopedRequest::ScopedRequest(uint32_t request) : reset_(&g_request, request) {}
 HostedWindow::ScopedRequest::~ScopedRequest() = default;
+
+HostedWindow::ScopedHostAction::ScopedHostAction() : reset_(&g_host_acts, true) {}
+HostedWindow::ScopedHostAction::~ScopedHostAction() = default;
 
 HostedWindow* HostedWindow::Open(uint32_t key, bool incognito) {
   if (auto found = NamedWindows().find(key); found != NamedWindows().end()) {
@@ -208,7 +212,9 @@ void HostedWindow::OnTabStripModelChanged(TabStripModel* tab_strip_model,
       break;
   }
   if (selection.active_tab_changed()) {
-    if (TabPage* page = ActivePage()) {
+    TabPage* page = ActivePage();
+    // The host knows what it did itself, and which tab it goes on with once one is gone.
+    if (page && change.type() == TabStripModelChange::kSelectionOnly && !g_host_acts) {
       page->SendActivated();
     }
     extensions_->Update();

@@ -548,9 +548,8 @@ class EngineTest(unittest.TestCase):
         second = host.open(f"{self.origin}/second")
         opened = host.message("tab_opened")
         self.assertEqual((opened.window, opened.index), (window, 1))
-        self.assertEqual(host.message("tab_activated").tab, second)
         host.messages.clear()
-        host.send(activate_tab={"tab": first})
+        host.devtools("Target.activateTarget", targetId=host.targets[first])
         self.assertEqual(host.message("tab_activated").tab, first)
 
         host.messages.clear()

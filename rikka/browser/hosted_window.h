@@ -47,6 +47,16 @@ class HostedWindow : public BrowserWindow,
     base::AutoReset<uint32_t> reset_;
   };
 
+  // Marks what happens in its scope as the host's own doing.
+  class ScopedHostAction {
+   public:
+    ScopedHostAction();
+    ~ScopedHostAction();
+
+   private:
+    base::AutoReset<bool> reset_;
+  };
+
   explicit HostedWindow(BrowserWindowInterface& browser);
   HostedWindow(const HostedWindow&) = delete;
   HostedWindow& operator=(const HostedWindow&) = delete;

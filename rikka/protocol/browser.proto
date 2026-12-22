@@ -170,6 +170,7 @@ message TabMoved {
   uint32 index = 3;
 }
 
+// Something other than the host switched to the tab.
 message TabActivated {
   int32 tab = 1;
 }
