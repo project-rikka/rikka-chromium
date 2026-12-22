@@ -12,6 +12,7 @@
 #include "base/no_destructor.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/thread_type.h"
 #include "base/threading/thread.h"
 
 namespace rikka {
@@ -22,7 +23,7 @@ scoped_refptr<base::SingleThreadTaskRunner> TransportRunner() {
   static base::NoDestructor<base::Thread> thread("RikkaChannel");
   static const bool started = [] {
     base::Thread::Options options(base::MessagePumpType::IO, 0);
-    options.thread_type = base::ThreadType::kDisplayCritical;
+    options.thread_type = base::ThreadType::kPresentation;
     return thread->StartWithOptions(std::move(options));
   }();
   CHECK(started);

@@ -79,11 +79,14 @@ class Platform : public ui::OzonePlatform {
   }
 
   const PlatformRuntimeProperties& GetPlatformRuntimeProperties() override {
-    static base::NoDestructor<PlatformRuntimeProperties> properties;
-    properties->supports_native_pixmaps = RenderDevice::Get().is_available();
-    properties->supports_server_side_window_decorations = false;
-    properties->supports_per_window_scaling = true;
-    return *properties;
+    static const PlatformRuntimeProperties properties = [] {
+      PlatformRuntimeProperties filled;
+      filled.supports_native_pixmaps = RenderDevice::Get().is_available();
+      filled.supports_server_side_window_decorations = false;
+      filled.supports_per_window_scaling = true;
+      return filled;
+    }();
+    return properties;
   }
 
   void AddInterfaces(mojo::BinderMap* binders) override {

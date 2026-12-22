@@ -38,4 +38,11 @@ jobs:
       - uses: ./.github/actions/restore-cache
         with:
           name: source
+      - uses: ./.github/actions/restore-cache
+        with:
+          name: check
       - run: python3 tools/engine.py build rikka/ozone
+      - uses: ./.github/actions/save-cache
+        if: always()
+        with:
+          name: check
