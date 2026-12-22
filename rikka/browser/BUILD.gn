@@ -105,6 +105,7 @@ source_set("browser") {
     "//extensions/common",
     "//mojo/public/cpp/bindings",
     "//net",
+    "//rikka/blocking",
     "//rikka/channel",
     "//rikka/hooks",
     "//rikka/ozone:key_serial",

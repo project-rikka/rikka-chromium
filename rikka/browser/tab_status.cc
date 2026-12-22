@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "base/strings/utf_string_conversions.h"
+#include "base/time/time.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/ssl/chrome_security_state_util.h"
 #include "components/find_in_page/find_notification_details.h"
@@ -27,6 +28,8 @@
 namespace rikka {
 
 namespace {
+
+constexpr base::TimeDelta kBlockedInterval = base::Milliseconds(200);
 
 engine::NavigationFinished::Cause CauseOf(content::NavigationHandle& navigation) {
   using Finished = engine::NavigationFinished;
@@ -135,6 +138,7 @@ engine::TabState TabStatus::State() const {
   state.set_audible(page.IsCurrentlyAudible());
   state.set_muted(page.IsAudioMuted());
   state.set_playback(playback_);
+  state.set_blocked(blocked_);
   state.set_captures_camera(capture_->IsCapturingVideo(web_contents()));
   state.set_captures_microphone(capture_->IsCapturingAudio(web_contents()));
   state.set_captures_screen(capture_->IsCapturingTab(web_contents()) ||
@@ -191,6 +195,14 @@ void TabStatus::SetHoveredLink(const GURL& link) {
   SendState();
 }
 
+void TabStatus::CountBlocked() {
+  ++blocked_;
+  // Pages lose dozens of requests at once.
+  if (!blocked_timer_.IsRunning()) {
+    blocked_timer_.Start(FROM_HERE, kBlockedInterval, this, &TabStatus::SendState);
+  }
+}
+
 void TabStatus::DidStartNavigation(content::NavigationHandle* navigation) {
   if (!navigation->IsInPrimaryMainFrame()) {
     return;
@@ -211,6 +223,7 @@ void TabStatus::DidFinishNavigation(content::NavigationHandle* navigation) {
   }
   if (navigation->HasCommitted() && !navigation->IsSameDocument()) {
     hovered_link_.clear();
+    blocked_ = 0;
   }
   // The host learns where the page is before it learns that it arrived.
   SendState();

@@ -80,6 +80,8 @@ message ToEngine {
     CommandExtension command_extension = 206;
     ClickExtension click_extension = 207;
     Preconnect preconnect = 208;
+    SetFilterLists set_filter_lists = 209;
+    ConfigureBlocking configure_blocking = 210;
   }
 }
 

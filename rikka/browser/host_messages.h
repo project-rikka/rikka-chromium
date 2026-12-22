@@ -6,6 +6,8 @@
 
 namespace rikka {
 
+struct Packet;
+
 // Carries out what the host asks of the browser.
 class HostMessages {
  public:
@@ -15,7 +17,7 @@ class HostMessages {
   ~HostMessages();
 
  private:
-  void Handle(const engine::ToEngine& message);
+  void Handle(const engine::ToEngine& message, Packet& packet);
 
   DevtoolsRelay devtools_;
 };

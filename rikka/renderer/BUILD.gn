@@ -1,0 +1,17 @@
+source_set("renderer") {
+  sources = [
+    "page_filter_agent.cc",
+    "page_filter_agent.h",
+  ]
+  deps = [
+    "//base",
+    "//chrome/common",
+    "//content/public/renderer",
+    "//gin",
+    "//mojo/public/cpp/bindings",
+    "//rikka/blocking/mojom",
+    "//third_party/blink/public:blink_headers",
+    "//third_party/blink/public/common",
+    "//v8",
+  ]
+}

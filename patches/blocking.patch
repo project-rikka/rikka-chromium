@@ -1,0 +1,57 @@
+diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
+index 1289aceab..bbad4ec42 100644
+--- a/chrome/browser/chrome_content_browser_client.cc
++++ b/chrome/browser/chrome_content_browser_client.cc
+@@ -429,6 +429,7 @@
+ #include "net/ssl/ssl_cert_request_info.h"
+ #include "net/ssl/ssl_private_key.h"
+ #include "pdf/buildflags.h"
++#include "rikka/hooks/hooks.h"
+ #include "printing/buildflags/buildflags.h"
+ #include "sandbox/policy/features.h"
+ #include "sandbox/policy/mojom/sandbox.mojom.h"
+@@ -7013,6 +7014,11 @@ void ChromeContentBrowserClient::WillCreateURLLoaderFactory(
+   }
+ #endif
+ 
++  if (auto* proxy_loads = rikka::GetHooks().proxy_loads) {
++    proxy_loads(frame, type == URLLoaderFactoryType::kNavigation,
++                request_initiator, factory_builder);
++  }
++
+   // Install the HTTP Header Injection proxying factory.
+   enterprise_custom_headers::HttpHeaderInjectionProxyingURLLoaderFactory::
+       MaybeProxyRequest(browser_context, factory_builder);
+diff --git a/chrome/renderer/BUILD.gn b/chrome/renderer/BUILD.gn
+index 00fb18e0d..be81b2469 100644
+--- a/chrome/renderer/BUILD.gn
++++ b/chrome/renderer/BUILD.gn
+@@ -127,6 +127,7 @@ static_library("renderer") {
+   ]
+ 
+   deps = [
++    "//rikka/renderer",
+     ":process_state",
+     "//base/allocator:buildflags",
+     "//build:chromeos_buildflags",
+diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
+index 52f120d73..a73f0c9b0 100644
+--- a/chrome/renderer/chrome_content_renderer_client.cc
++++ b/chrome/renderer/chrome_content_renderer_client.cc
+@@ -152,6 +152,7 @@
+ #include "net/base/net_errors.h"
+ #include "pdf/buildflags.h"
+ #include "printing/buildflags/buildflags.h"
++#include "rikka/renderer/page_filter_agent.h"
+ #include "services/network/public/cpp/is_potentially_trustworthy.h"
+ #include "services/service_manager/public/cpp/interface_provider.h"
+ #include "services/tracing/public/cpp/stack_sampling/tracing_sampler_profiler.h"
+@@ -658,6 +659,8 @@ void ChromeContentRendererClient::RenderFrameCreated(
+ 
+   new prerender::NoStatePrefetchRenderFrameObserver(render_frame);
+ 
++  rikka::PageFilterAgent::Create(render_frame);
++
+   auto content_settings_delegate =
+       std::make_unique<ChromeContentSettingsAgentDelegate>(render_frame);
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)

@@ -1,5 +1,6 @@
 """Drives a packed engine the way Rikka does: over its socket, with its frames in shared memory."""
 
+import base64
 import http.server
 import json
 import mmap
@@ -62,6 +63,26 @@ ASKING_PAGE = """<!doctype html>
 </script>
 """
 
+ADVERTISED_PAGE = """<!doctype html>
+<title>page</title>
+<script src="/ad.js"></script><script src="/metrics.js"></script>
+<div class="banner">a</div><div class="sponsored">b</div>
+<script>
+  const later = document.createElement("div");
+  later.className = "sponsored";
+  document.body.append(later);
+  const shown = () => [...document.querySelectorAll("div")].map((element) => getComputedStyle(element).display);
+</script>
+"""
+
+FILES = {
+    "/asking": ("text/html", ASKING_PAGE),
+    "/advertised": ("text/html", ADVERTISED_PAGE),
+    "/ad.js": ("text/javascript", "document.title += ' ad'"),
+    "/metrics.js": ("text/javascript", "document.title += ' metrics'"),
+    "/file": ("application/octet-stream", PAGE),
+}
+
 EXTENSION = {
     "manifest.json": json.dumps({
         "manifest_version": 3,
@@ -90,13 +111,14 @@ EXTENSION = {
 
 class Pages(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = (ASKING_PAGE if self.path == "/asking" else PAGE).encode()
+        kind, text = FILES.get(self.path, ("text/html", PAGE))
+        body = text.encode()
         if self.path == "/secret" and "Authorization" not in self.headers:
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="tests"')
         else:
             self.send_response(200)
-        self.send_header("Content-Type", "application/octet-stream" if self.path == "/file" else "text/html")
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -271,6 +293,9 @@ class Host:
     def title(self, tab, title):
         self.wait(title, lambda: self.tabs[tab].title == title)
 
+    def title_starts(self, tab, start):
+        self.wait(start, lambda: self.tabs[tab].title.startswith(start) and not self.tabs[tab].loading)
+
     def click(self, tab, button="BUTTON_PRIMARY"):
         for kind in ("KIND_MOVE", "KIND_PRESS", "KIND_RELEASE"):
             self.send(pointer={
@@ -403,6 +428,29 @@ class EngineTest(unittest.TestCase):
         host.send(set_permission={"name": "geolocation", "origin": self.origin, "permission": "PERMISSION_BLOCK"})
         host.ask(tab, "place")
         host.title(tab, "place: denied")
+
+    def test_filter_lists_block_replace_and_hide(self):
+        host = self.host
+        lists = "/ad.js$script\n/metrics.js$script,redirect=mark.js\n127.0.0.1##.banner\n##.sponsored"
+        resources = json.dumps([{
+            "name": "mark.js", "kind": {"mime": "application/javascript"},
+            "content": base64.b64encode(b"document.title += ' replaced'").decode()}])
+
+        def shown():
+            host.evaluate(tab, "location.reload()")
+            host.title_starts(tab, "page")
+            return host.evaluate(tab, "[document.title, ...shown()].join()")
+
+        tab = host.open(f"{self.origin}/advertised")
+        host.title(tab, "page ad metrics")
+        descriptors = [memory_file(text.encode()) for text in (lists, resources)]
+        host.send(descriptors, set_filter_lists={"lists": [{"fd": 0}], "resources": 1})
+        host.send(configure_blocking={"enabled": True})
+        # The lists compile in the background, and what hides later elements comes after them.
+        host.wait("filtered page", lambda: shown() == "page replaced,none,none,none")
+        host.wait("count", lambda: host.tabs[tab].blocked == 2)
+        host.send(configure_blocking={"enabled": True, "allowed_sites": ["127.0.0.1"]})
+        host.wait("whole page", lambda: shown() == "page ad metrics,block,block,block")
 
     def test_incognito_keeps_its_permissions_apart(self):
         host = self.host

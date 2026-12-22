@@ -26,6 +26,7 @@ class ExtensionKeybindingRegistryViews;
 
 namespace rikka {
 
+class PageRules;
 class PageView;
 class TabStatus;
 
@@ -80,6 +81,7 @@ class TabPage {
   raw_ptr<PageView> page_view_ = nullptr;
   std::unique_ptr<ExtensionKeybindingRegistryViews> extension_keys_;
   std::unique_ptr<TabStatus> status_;
+  std::unique_ptr<PageRules> rules_;
 };
 
 }  // namespace rikka

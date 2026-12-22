@@ -7,6 +7,7 @@
 
 #include "chrome/browser/chrome_browser_main.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
+#include "rikka/blocking/blocking_factory.h"
 #include "rikka/browser/hosted_login.h"
 #include "rikka/browser/hosted_permission_prompt.h"
 #include "rikka/browser/hosted_window.h"
@@ -53,6 +54,12 @@ void InstallHooks() {
     return std::make_unique<HostedLogin>(challenge, contents, std::move(callback));
   };
   hooks.show_menu = &ShowPageMenu;
+  hooks.proxy_loads = &BlockingFactory::Install;
+  hooks.count_blocked = [](content::WebContents* contents) {
+    if (TabPage* page = TabPage::Showing(contents)) {
+      page->status().CountBlocked();
+    }
+  };
 }
 
 }  // namespace rikka

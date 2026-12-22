@@ -1,0 +1,13 @@
+module rikka.mojom;
+
+// Knows the rules that hide elements by their class or id on every page.
+interface GenericRules {
+  // The style sheet for classes and ids that the page uses and was not asked about before, one per line.
+  Select(string classes, string ids) => (string style);
+};
+
+// Changes a page as filter lists want it.
+interface PageFilter {
+  // Concerns the document that the frame commits next. Generic rules are missing when the page takes none.
+  Apply(string style, string script, pending_remote<GenericRules>? generic_rules);
+};

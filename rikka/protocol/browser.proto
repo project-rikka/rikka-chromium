@@ -213,6 +213,8 @@ message TabState {
   bool captures_camera = 15;
   bool captures_microphone = 16;
   bool captures_screen = 17;
+  // Requests of the page that filter lists kept back.
+  uint32 blocked = 18;
 }
 
 message TabSecurity {

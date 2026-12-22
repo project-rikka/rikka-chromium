@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "base/scoped_observation.h"
+#include "base/timer/timer.h"
 #include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
 #include "components/find_in_page/find_result_observer.h"
 #include "components/find_in_page/find_tab_helper.h"
@@ -39,6 +40,7 @@ class TabStatus : public content::WebContentsObserver,
   void SendHistory();
 
   void SetHoveredLink(const GURL& link);
+  void CountBlocked();
 
   // content::WebContentsObserver:
   void DidStartNavigation(content::NavigationHandle* navigation) override;
@@ -100,6 +102,8 @@ class TabStatus : public content::WebContentsObserver,
   const int32_t tab_;
   double progress_ = 0;
   std::string hovered_link_;
+  uint32_t blocked_ = 0;
+  base::OneShotTimer blocked_timer_;
   engine::TabState::Playback playback_ = engine::TabState::PLAYBACK_NONE;
 
   std::optional<std::string> sent_state_;

@@ -17,12 +17,21 @@ class RenderViewContextMenuBase;
 namespace content {
 class JavaScriptDialogManager;
 class NavigationThrottleRegistry;
+class RenderFrameHost;
 class WebContents;
 }  // namespace content
 
 namespace net {
 class AuthChallengeInfo;
 }  // namespace net
+
+namespace network {
+class URLLoaderFactoryBuilder;
+}  // namespace network
+
+namespace url {
+class Origin;
+}  // namespace url
 
 namespace rikka {
 
@@ -34,6 +43,15 @@ struct Hooks {
   void (*add_main_parts)(ChromeBrowserMainParts* parts) = nullptr;
   // Adds what decides about navigations.
   void (*add_throttles)(content::NavigationThrottleRegistry& registry) = nullptr;
+
+  // Puts itself between a frame and the network. A navigation is about the frame's own document; the initiator is the
+  // origin of who loads.
+  void (*proxy_loads)(content::RenderFrameHost* frame,
+                      bool navigation,
+                      const url::Origin& initiator,
+                      network::URLLoaderFactoryBuilder& builder) = nullptr;
+  // Hears of a request of the page that was kept back.
+  void (*count_blocked)(content::WebContents* contents) = nullptr;
 
   // Hears of the link under the pointer, which is empty when there is none.
   void (*set_hovered_link)(content::WebContents* contents, const GURL& link) = nullptr;

@@ -5,6 +5,8 @@ runs:
   using: composite
   steps:
     - shell: bash
+      run: cargo test --locked --manifest-path blocking/Cargo.toml
+    - shell: bash
       run: python3 tools/engine.py link
     - shell: bash
       run: python3 tools/engine.py pack "$RUNNER_TEMP/rikka-chromium.tar.zst"

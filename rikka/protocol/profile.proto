@@ -102,6 +102,24 @@ message Preconnect {
   bool incognito = 2;
 }
 
+// Replaces the filter lists. Until the host sends some, nothing is blocked.
+message SetFilterLists {
+  message List {
+    uint32 fd = 1;
+    // Lets the list use scriptlets that reach into pages deeply.
+    bool trusted = 2;
+  }
+  repeated List lists = 1;
+  // JSON of the scriptlets and stand-ins that lists name, as adblock-rust reads it.
+  optional uint32 resources = 2;
+}
+
+message ConfigureBlocking {
+  bool enabled = 1;
+  // Registrable domains whose pages keep everything.
+  repeated string allowed_sites = 2;
+}
+
 // Engine to host.
 
 message Permissions {

@@ -1,0 +1,23 @@
+[package]
+name = "rikka-blocking"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "rikka_blocking"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+adblock = { version = "0.14.0", default-features = false, features = [
+    "css-validation",
+    "embedded-domain-resolver",
+    "full-regex-handling",
+] }
+serde_json = "1.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = "symbols"

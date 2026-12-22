@@ -216,6 +216,8 @@ def pack(options):
             shutil.copytree(origin, destination, dirs_exist_ok=True)
         else:
             shutil.copy2(origin, destination)
+    run("cargo", "build", "--release", "--locked", cwd=REPOSITORY / "blocking")
+    shutil.copy2(REPOSITORY / "blocking" / "target" / "release" / "librikka_blocking.so", tree)
     shutil.copytree(REPOSITORY / "rikka" / "protocol", tree / "protocol", ignore=shutil.ignore_patterns("BUILD.gn"))
     for path in sorted(tree.rglob("*")):
         if path.is_file() and path.open("rb").read(4) == b"\x7fELF":
