@@ -1,3 +1,0 @@
-group("rikka") {
-  deps = [ "//rikka/ozone" ]
-}

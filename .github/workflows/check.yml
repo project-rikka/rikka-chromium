@@ -38,4 +38,4 @@ jobs:
       - uses: ./.github/actions/restore-cache
         with:
           name: source
-      - run: python3 tools/engine.py build rikka
+      - run: python3 tools/engine.py build rikka/ozone
