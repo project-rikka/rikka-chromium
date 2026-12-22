@@ -62,7 +62,6 @@ source_set("browser") {
     "//chrome/browser/profiles:profile_manager",
     "//chrome/browser/tab_list",
     "//chrome/browser/themes",
-    "//chrome/browser/ui",
     "//chrome/browser/ui:browser_command_controller",
     "//chrome/browser/ui:browser_window_header",
     "//chrome/browser/ui:download_close_type",
