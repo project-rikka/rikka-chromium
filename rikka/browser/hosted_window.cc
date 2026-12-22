@@ -58,7 +58,9 @@ HostedWindow::ScopedRequest::ScopedRequest(uint32_t request) : reset_(&g_request
 HostedWindow::ScopedRequest::~ScopedRequest() = default;
 
 HostedWindow::HostedWindow(BrowserWindowInterface& browser)
-    : browser_(browser), location_bar_(std::make_unique<HostedLocationBar>(browser)) {
+    : browser_(browser),
+      location_bar_(std::make_unique<HostedLocationBar>(browser)),
+      side_panel_(std::make_unique<HostedSidePanel>(browser)) {
   engine::FromEngine message;
   engine::WindowOpened* opened = message.mutable_window_opened();
   opened->set_window(browser_->GetSessionID().id());
