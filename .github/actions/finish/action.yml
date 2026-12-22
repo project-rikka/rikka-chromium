@@ -33,6 +33,8 @@ runs:
         [[ -d "$RUNNER_TEMP/protocol" ]] || exit 0
         sudo apt-get install -qq -y --no-install-recommends gdb
         source "$RUNNER_TEMP/python/bin/activate"
-        # The build folder keeps the names that the package is stripped of.
-        RIKKA_ENGINE_DEBUG=1 RIKKA_ENGINE=/home/runner/engine/src/out/engine PYTHONPATH="$RUNNER_TEMP/protocol" \
+        # The build keeps the names of functions, which the package is stripped of, beside the program.
+        build=/home/runner/engine/src/out/engine
+        [[ ! -f "$build/exe.unstripped/chrome" ]] || cp "$build/exe.unstripped/chrome" "$build/chrome"
+        RIKKA_ENGINE_DEBUG=1 RIKKA_ENGINE="$build" PYTHONPATH="$RUNNER_TEMP/protocol" \
           python tests/engine_test.py || true
