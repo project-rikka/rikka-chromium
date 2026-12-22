@@ -16,7 +16,6 @@ concurrency:
 
 env:
   GH_TOKEN: ${{ github.token }}
-  SHARDS: 16
   COMPILE_MINUTES: 290
 
 jobs:
@@ -44,7 +43,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        # As many as a free organization runs at once.
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/runner
@@ -68,7 +68,9 @@ jobs:
           fi
           ccache --zero-stats
 
-      - run: python3 tools/engine.py compile --shard ${{ matrix.shard }} --shards "$SHARDS" --minutes "$COMPILE_MINUTES"
+      - run: >-
+          python3 tools/engine.py compile
+          --shard ${{ matrix.shard }} --shards ${{ strategy.job-total }} --minutes "$COMPILE_MINUTES"
 
       - name: Pack the cache
         if: always()
@@ -105,13 +107,16 @@ jobs:
           path: ${{ runner.temp }}
       - run: python3 tools/engine.py unpack-source "$RUNNER_TEMP/source.tar.zst" && rm "$RUNNER_TEMP/source.tar.zst"
 
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ccache-*
+          path: ${{ runner.temp }}/shards
       - name: Join the shards' caches
         run: |
           mkdir -p /home/runner/engine/ccache
-          for ((shard = 0; shard < SHARDS; shard++)); do
-            gh run download "$GITHUB_RUN_ID" --name "ccache-$shard" --dir "$RUNNER_TEMP/shard"
-            tar --extract --file "$RUNNER_TEMP/shard/ccache.tar" --directory /home/runner/engine/ccache
-            rm -r "$RUNNER_TEMP/shard"
+          for cache in "$RUNNER_TEMP"/shards/*/ccache.tar; do
+            tar --extract --file "$cache" --directory /home/runner/engine/ccache
+            rm "$cache"
           done
           ccache --zero-stats
           df -h /
