@@ -125,6 +125,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="$(jq --raw-output .version upstream.json)-$GITHUB_RUN_NUMBER"
+          tag="$(jq --raw-output .chromium.version upstream.json)-$GITHUB_RUN_NUMBER"
           gh release create "$tag" "$RUNNER_TEMP/rikka-chromium.tar.zst" --target "$GITHUB_SHA" \
             --title "$tag" --notes "sha256 $(sha256sum "$RUNNER_TEMP/rikka-chromium.tar.zst" | cut --delimiter=' ' --fields=1)"

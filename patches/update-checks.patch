@@ -1,0 +1,43 @@
+diff --git a/components/component_updater/configurator_impl.cc b/components/component_updater/configurator_impl.cc
+--- a/components/component_updater/configurator_impl.cc
++++ b/components/component_updater/configurator_impl.cc
+@@ -40,7 +40,8 @@
+     : background_downloads_enabled_(config_policy.BackgroundDownloadsEnabled()),
+       deltas_enabled_(config_policy.DeltaUpdatesEnabled()),
+       fast_update_(config_policy.FastUpdate()),
+-      pings_enabled_(config_policy.PingsEnabled()),
++      // Rikka: nobody hears how an update went.
++      pings_enabled_(false),
+       require_encryption_(require_encryption),
+       url_source_override_(config_policy.UrlSourceOverride()),
+       initial_delay_(config_policy.InitialDelay()) {
+diff --git a/components/update_client/update_checker.cc b/components/update_client/update_checker.cc
+--- a/components/update_client/update_checker.cc
++++ b/components/update_client/update_checker.cc
+@@ -218,11 +218,13 @@
+       cached_hashes.push_back(i->second);
+     }
+ 
++    // Rikka: a check tells what is installed, not since when, how often it is
++    // used or anything else that people can be counted by.
+     apps.push_back(MakeProtocolApp(
+         app_id, crx_component->version, crx_component->ap, crx_component->brand,
+-        active_ids.contains(app_id) ? metadata->GetInstallId(app_id) : "",
++        /*install_id=*/"",
+         crx_component->lang.empty() ? config_->GetLang() : crx_component->lang,
+-        metadata->GetInstallDate(app_id), install_source,
++        /*install_date=*/kDateUnknown, install_source,
+         crx_component->install_location, crx_component->installer_attributes,
+         metadata->GetCohort(app_id), metadata->GetCohortHint(app_id),
+         metadata->GetCohortName(app_id), crx_component->channel,
+@@ -242,9 +244,7 @@
+             return {{"install", install_data_index, ""}};
+           }
+         }(crx_component->install_data_index),
+-        MakeProtocolPing(app_id, config_->GetPersistedData(),
+-                         active_ids.contains(app_id)),
+-        std::nullopt));
++        /*ping=*/std::nullopt, /*events=*/std::nullopt));
+   }
+ 
+   if (sent_ids.empty()) {

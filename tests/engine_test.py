@@ -14,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.parse
 from pathlib import Path
 
 from rikka.protocol import browser_pb2, engine_pb2, profile_pb2, surface_pb2, view_pb2
@@ -34,6 +35,12 @@ GREEN = (0, 128, 0)
 BLUE = (0, 0, 255)
 
 LINUX_KEY_A = 30
+
+STORE = "https://chromewebstore.google.com/"
+UPDATES = "update.googleapis.com"
+DICTIONARIES = "redirector.gvt1.com"
+# What a check for updates could tell people apart by.
+COUNTING = {"ping", "installdate", "iid", "events"}
 
 PAGE = """<!doctype html>
 <title>loaded</title>
@@ -145,6 +152,21 @@ class Pages(http.server.BaseHTTPRequestHandler):
         pass
 
 
+class Proxy(http.server.BaseHTTPRequestHandler):
+    """Notes what the engine asks of the internet, and answers nothing."""
+
+    def refuse(self):
+        host = self.path.partition(":")[0] if self.command == "CONNECT" else urllib.parse.urlsplit(self.path).hostname
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.asked.append((host, body))
+        self.send_error(502)
+
+    do_CONNECT = do_GET = do_POST = refuse
+
+    def log_message(self, *_):
+        pass
+
+
 def receive(connection, message):
     packet, descriptors, _, _ = socket.recv_fds(connection, MAX_PACKET, MAX_DESCRIPTORS)
     if not packet:
@@ -196,7 +218,7 @@ class Surface:
 
 
 class Host:
-    def __init__(self, folder):
+    def __init__(self, folder, *switches):
         self.log = folder / "log"
         ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.connection = ours
@@ -205,6 +227,7 @@ class Host:
             *DEBUGGER, str(ENGINE / "chrome"),
             f"--user-data-dir={folder}/profile", "--no-startup-window", "--no-first-run", "--no-sandbox",
             "--disable-gpu", "--password-store=basic", "--enable-unsafe-extension-debugging", "--enable-logging=stderr",
+            *switches,
         ]
         with self.log.open("wb") as log:
             self.process = subprocess.Popen(
@@ -336,8 +359,17 @@ class Host:
         assert "error" not in answer, answer
         return answer["result"]
 
+    def devtools_event(self, method):
+        """The latest event of the kind."""
+        return self.wait(method, lambda: next(
+            (event["params"] for message in reversed(self.messages) if message.HasField("devtools")
+             and (event := json.loads(message.devtools.message)).get("method") == method), None))
+
+    def attach(self, tab):
+        return self.devtools("Target.attachToTarget", targetId=self.targets[tab], flatten=True)["sessionId"]
+
     def evaluate(self, tab, expression, gesture=True):
-        session = self.devtools("Target.attachToTarget", targetId=self.targets[tab], flatten=True)["sessionId"]
+        session = self.attach(tab)
         evaluated = self.devtools("Runtime.evaluate", session, expression=expression, userGesture=gesture)
         return evaluated["result"].get("value")
 
@@ -364,10 +396,13 @@ class EngineTest(unittest.TestCase):
         cls.server.shutdown()
 
     def setUp(self):
+        self.start()
+
+    def start(self, *switches):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
-        self.host = Host(self.folder)
+        self.host = Host(self.folder, *switches)
         self.addCleanup(self.host.process.kill)
         self.host.message("ready")
 
@@ -685,6 +720,36 @@ class EngineTest(unittest.TestCase):
         host.send(command_tab={"tab": tab, "command": "COMMAND_OPEN_BLOCKED_POPUPS"})
         self.assertEqual(host.message("tab_opened").opener, tab)
         host.wait("no blocked popup", lambda: host.tabs[tab].blocked_popups == 0)
+
+    def test_only_updates_reach_the_internet(self):
+        proxy = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+        proxy.asked = []
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        self.addCleanup(proxy.shutdown)
+        self.start(f"--proxy-server=http://127.0.0.1:{proxy.server_port}", "--component-updater=fast-update")
+        host = self.host
+        host.title(host.open(f"{self.origin}/page"), "loaded")
+        checked = host.wait("check for updates", lambda: next(
+            (body for asked, body in proxy.asked if asked == UPDATES and body), None))
+        for component in json.loads(checked)["request"]["apps"]:
+            self.assertFalse(COUNTING & component.keys(), component)
+        time.sleep(SETTLING_SECONDS)
+        self.assertLessEqual({asked for asked, _ in proxy.asked}, {UPDATES, DICTIONARIES})
+
+    def test_store_may_install_extensions(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/page")
+        host.title(tab, "loaded")
+        session = host.attach(tab)
+        host.devtools("Fetch.enable", session, patterns=[{"urlPattern": f"{STORE}*"}])
+        host.evaluate(tab, f"void setTimeout(() => location = '{STORE}')")
+        paused = host.devtools_event("Fetch.requestPaused")
+        host.devtools(
+            "Fetch.fulfillRequest", session, requestId=paused["requestId"], responseCode=200,
+            responseHeaders=[{"name": "Content-Type", "value": "text/html"}],
+            body=base64.b64encode(b"<title>store</title>").decode())
+        host.title(tab, "store")
+        self.assertEqual(host.evaluate(tab, "typeof chrome.webstorePrivate"), "object")
 
     def test_engine_ends_with_host(self):
         self.assertEqual(self.host.close(), 0)

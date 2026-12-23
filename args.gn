@@ -26,6 +26,22 @@ use_vaapi = true
 
 disable_fieldtrial_testing_config = true
 
+# No services of Google's, and no reports to sites about how their pages load.
+safe_browsing_mode = 0
+google_api_key = ""
+google_default_client_id = ""
+google_default_client_secret = ""
+use_official_google_api_keys = false
+enable_reporting = false
+enable_hangout_services_extension = false
+enable_remoting = false
+
+# Without it, nothing looks for devices in the local network. WebRTC still needs mDNS, which hides local addresses.
+enable_service_discovery = false
+
+# ungoogled-chromium's patches leave code unused.
+treat_warnings_as_errors = false
+
 # Rikka shows and drives the browser itself, so no desktop platform or toolkit is built.
 ozone_auto_platforms = false
 ozone_extra_path = "//rikka/ozone.gni"

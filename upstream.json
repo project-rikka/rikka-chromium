@@ -1,4 +1,10 @@
 {
-  "version": "159.0.8154.112",
-  "commit": "320e043c27115e490236803d38a3bac84239eff5"
+  "chromium": {
+    "version": "159.0.8154.112",
+    "commit": "320e043c27115e490236803d38a3bac84239eff5"
+  },
+  "ungoogled": {
+    "version": "159.0.8154.112-1",
+    "commit": "f14b2da7fafc8546ae2b303fcbb5df360ecb04a3"
+  }
 }

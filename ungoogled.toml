@@ -1,0 +1,50 @@
+# What Rikka takes from the ungoogled-chromium that upstream.json pins: its fixes and its core, but what is left out
+# here, and of its extras only those named here. New core patches come along by themselves.
+
+left_out = [
+  # Both cut off the Chrome Web Store, from which people install extensions and which keeps them up to date.
+  "core/inox-patchset/0005-disable-default-extensions.patch",
+  "core/ungoogled-chromium/disable-webstore-urls.patch",
+]
+
+# Extras against tracking and leaks. The others change Chrome's own window, which Rikka does not show, or add flags.
+extra = [
+  "extra/inox-patchset/0006-modify-default-prefs.patch",
+  "extra/ungoogled-chromium/add-credits.patch",
+  "extra/ungoogled-chromium/disable-dial-repeating-discovery.patch",
+  "extra/ungoogled-chromium/disable-download-quarantine.patch",
+  "extra/ungoogled-chromium/disable-fedcm-by-default.patch",
+  "extra/ungoogled-chromium/disable-intranet-redirect-detector.patch",
+  "extra/ungoogled-chromium/fix-building-without-mdns-and-service-discovery.patch",
+]
+
+# Files whose domains stay as they are, since what Rikka keeps is reached or recognized by them.
+kept_domains = [
+  # The addresses of the Web Store, where extensions come from and are updated.
+  "extensions/common/extension_urls.cc",
+  # The store's page may install extensions, and other extensions may not meddle with it.
+  "chrome/browser/resources/webstore_app/manifest.json",
+  "extensions/browser/api/web_request/web_request_permissions.cc",
+  "extensions/common/api/_api_features.json",
+  # Links to the store.
+  "chrome/app/extensions_strings.grdp",
+  "chrome/app/resources/locale_settings.grd",
+  # The address that rikka/browser/components.cc updates its few components from.
+  "components/component_updater/component_updater_url_constants.cc",
+]
+
+# Files that a patch leaves as they are, by patch.
+[untouched]
+"core/ungoogled-chromium/block-requests.patch" = [
+  # Dictionaries of the languages that people have their spelling checked in.
+  "chrome/browser/spellchecker/spellcheck_hunspell_dictionary.cc",
+  # Updates of extensions and components; patches/update-checks.patch keeps the checks from counting people.
+  "components/update_client/update_checker.cc",
+]
+"extra/inox-patchset/0006-modify-default-prefs.patch" = [
+  # The host decides about cookies of third parties and connects ahead to what people are about to open.
+  "chrome/browser/preloading/preloading_prefs.h",
+  "components/content_settings/core/browser/cookie_settings.cc",
+  # Chrome's own window has the bookmark bar.
+  "components/bookmarks/browser/bookmark_utils.cc",
+]
