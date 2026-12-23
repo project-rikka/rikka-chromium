@@ -1,6 +1,7 @@
 name: follow
 
-# Moves onto the newest stable Chromium. The whole engine builds on the branch before anyone merges it.
+# Moves onto the newest stable Chromium that ungoogled-chromium has patches for. The whole engine builds on the branch
+# before anyone merges it.
 on:
   schedule:
     - cron: "41 4 * * *"
@@ -23,32 +24,28 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - name: Pin the newest stable version
+      - name: Pin the newest stable version with patches
         id: pin
         run: |
-          channel=https://versionhistory.googleapis.com/v1/chrome/platforms/linux/channels/stable/versions
-          version="$(curl --fail --silent --show-error "$channel?pageSize=1&orderBy=version%20desc" |
-            jq --raw-output '.versions[0].version')"
-          commit="$(git ls-remote https://chromium.googlesource.com/chromium/src "refs/tags/$version^{}" "refs/tags/$version" |
-            sort --key=2 --reverse | head --lines=1 | cut --fields=1)"
-          [[ -n "$commit" ]] || { echo "::error::Chromium has no tag $version"; exit 1; }
-          jq --null-input --arg version "$version" --arg commit "$commit" '{version: $version, commit: $commit}' > upstream.json
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 tools/pin.py
+          echo "chromium=$(jq --raw-output .chromium.version upstream.json)" >> "$GITHUB_OUTPUT"
+          echo "ungoogled=$(jq --raw-output .ungoogled.version upstream.json)" >> "$GITHUB_OUTPUT"
           git diff --quiet -- upstream.json || echo "changed=true" >> "$GITHUB_OUTPUT"
       - name: Propose and build it
         if: steps.pin.outputs.changed == 'true'
         env:
-          VERSION: ${{ steps.pin.outputs.version }}
+          CHROMIUM: ${{ steps.pin.outputs.chromium }}
+          UNGOOGLED: ${{ steps.pin.outputs.ungoogled }}
         run: |
-          branch="chromium-$VERSION"
+          branch="chromium-$CHROMIUM-ungoogled-$UNGOOGLED"
           if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
-            echo "$branch already proposes $VERSION"
+            echo "$branch already proposes this"
             exit 0
           fi
           git switch --create "$branch"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit --quiet --all --message "Follow Chromium $VERSION"
+            commit --quiet --all --message "Follow Chromium $CHROMIUM"
           git push --quiet origin "$branch"
-          gh pr create --head "$branch" --title "Follow Chromium $VERSION" \
-            --body "Moves the engine onto Chromium $VERSION. Merge once \`build\` passes on this branch; patches that no longer apply stop it at its first job."
+          gh pr create --head "$branch" --title "Follow Chromium $CHROMIUM" \
+            --body "Moves the engine onto Chromium $CHROMIUM with the patches of ungoogled-chromium $UNGOOGLED. Merge once \`build\` passes on this branch; patches that no longer apply stop it at its first job."
           gh workflow run build.yml --ref "$branch"

@@ -13,23 +13,26 @@ import time
 import zlib
 from pathlib import Path
 
+import overlay
+
 REPOSITORY = Path(__file__).resolve().parent.parent
 WORK = Path("/home/runner/engine")
 SOURCE = WORK / "src"
 DEPOT_TOOLS = WORK / "depot_tools"
+UNGOOGLED = WORK / "ungoogled-chromium"
 CACHE = WORK / "ccache"
 # What links compile, which the workflows keep together with what ccache holds.
 LINK_CACHE = CACHE / "thinlto"
 BUILD = "out/engine"
 TARGET = "chrome"
 SHARDED_OBJECTS = SOURCE / BUILD / "sharded_objects.txt"
-APPLIED_PATCHES = SOURCE / "rikka_patches"
 
 PIN = json.loads((REPOSITORY / "upstream.json").read_text())
 UNUSED = json.loads((REPOSITORY / "unused.json").read_text())
 
 CHROMIUM = "https://chromium.googlesource.com/chromium/src.git"
 DEPOT_TOOLS_REPOSITORY = "https://chromium.googlesource.com/chromium/tools/depot_tools.git"
+UNGOOGLED_REPOSITORY = "https://github.com/ungoogled-software/ungoogled-chromium.git"
 
 GCLIENT = f"""solutions = [
   {{
@@ -63,14 +66,19 @@ def run(*command, cwd=SOURCE, **options):
     return subprocess.run([str(part) for part in command], cwd=cwd, env=environment, check=True, **options)
 
 
+def clone_pinned(name, repository, folder):
+    version, commit = PIN[name]["version"], PIN[name]["commit"]
+    run("git", "clone", "--depth=1", f"--branch={version}", repository, folder, cwd=WORK)
+    cloned = run("git", "rev-parse", "HEAD", cwd=folder, stdout=subprocess.PIPE, text=True).stdout.strip()
+    if cloned != commit:
+        sys.exit(f"tag {version} of {name} is at {cloned}, not the pinned {commit}")
+
+
 def fetch(_):
     WORK.mkdir(parents=True, exist_ok=True)
     run("git", "clone", "--depth=1", DEPOT_TOOLS_REPOSITORY, DEPOT_TOOLS, cwd=WORK)
     run(DEPOT_TOOLS / "ensure_bootstrap", cwd=WORK)
-    run("git", "clone", "--depth=1", f"--branch={PIN['version']}", CHROMIUM, SOURCE, cwd=WORK)
-    commit = run("git", "rev-parse", "HEAD", stdout=subprocess.PIPE, text=True).stdout.strip()
-    if commit != PIN["commit"]:
-        sys.exit(f"tag {PIN['version']} is at {commit}, not the pinned {PIN['commit']}")
+    clone_pinned("chromium", CHROMIUM, SOURCE)
     (WORK / ".gclient").write_text(GCLIENT)
     run("gclient", "sync", "--no-history", "--shallow", "--nohooks", "--jobs=8", cwd=WORK)
     run("gclient", "runhooks", cwd=WORK)
@@ -83,18 +91,14 @@ def fetch(_):
             shutil.rmtree(unused)
 
 
+def ungoogled():
+    return overlay.Ungoogled(UNGOOGLED, REPOSITORY / "ungoogled.toml")
+
+
 def configure(_):
-    """Puts Rikka's part over Chromium, in place of what an earlier call put there."""
-    for patch in sorted(APPLIED_PATCHES.glob("*.patch"), reverse=True):
-        run("git", "apply", "--reverse", "--whitespace=nowarn", patch)
-    shutil.rmtree(APPLIED_PATCHES, ignore_errors=True)
-    APPLIED_PATCHES.mkdir()
-    for patch in sorted((REPOSITORY / "patches").glob("*.patch")):
-        run("git", "apply", "--whitespace=nowarn", patch)
-        shutil.copy(patch, APPLIED_PATCHES)
-    overlay = SOURCE / "rikka"
-    shutil.rmtree(overlay, ignore_errors=True)
-    shutil.copytree(REPOSITORY / "rikka", overlay)
+    """Puts what Rikka changes over Chromium, in place of what an earlier call put there."""
+    clone_pinned("ungoogled", UNGOOGLED_REPOSITORY, UNGOOGLED)
+    overlay.lay(REPOSITORY, ungoogled(), SOURCE)
     build = SOURCE / BUILD
     build.mkdir(parents=True, exist_ok=True)
     LINK_CACHE.mkdir(parents=True, exist_ok=True)
@@ -186,13 +190,19 @@ def compile_shard(options):
 
 def check(_):
     """Compiles Rikka's own files and the Chromium files that patches change, without linking anything."""
-    ours = [re.compile(r"obj/rikka/.*\.o")]
-    for patch in (REPOSITORY / "patches").glob("*.patch"):
-        for changed in re.findall(r"^\+\+\+ b/(\S+)\.cc$", patch.read_text(), re.MULTILINE):
-            folder, _, name = changed.rpartition("/")
-            ours.append(re.compile(rf"obj/{re.escape(folder)}/([^/]+/)?{re.escape(name)}\.o"))
-    outputs = (line.rsplit(": ", 1)[0] for line in ninja_tool("targets", "all"))
-    sys.exit(build([path for path in outputs if any(pattern.fullmatch(path) for pattern in ours)]))
+    patched = {
+        Path(path).with_suffix("")
+        for patch in overlay.patches(REPOSITORY, ungoogled()) for path in patch.paths() if path.endswith(".cc")
+    }
+    wanted = []
+    for line in ninja_tool("targets", "all"):
+        output = line.rsplit(": ", 1)[0]
+        if match := re.fullmatch(r"obj/(.+)\.o", output):
+            # An object lies in the folder of its source, or in one below it that its target is named after.
+            path = Path(match[1])
+            if path.parts[0] == "rikka" or path in patched or path.parent.parent / path.name in patched:
+                wanted.append(output)
+    sys.exit(build(wanted))
 
 
 def link(_):
