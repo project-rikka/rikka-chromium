@@ -29,7 +29,7 @@ jobs:
         run: |
           run="$(gh run list --workflow build.yml --branch main --status success --limit 1 \
             --json databaseId --jq '.[0].databaseId')"
-          gh run download "$run" --name source --dir "$RUNNER_TEMP"
+          bash tools/download.sh "$run" "$RUNNER_TEMP" --name source
           python3 tools/engine.py unpack-source "$RUNNER_TEMP/source.tar.zst"
           rm "$RUNNER_TEMP/source.tar.zst"
       - run: python3 tools/engine.py configure

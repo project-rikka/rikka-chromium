@@ -18,7 +18,7 @@ runs:
           run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ccache-$name&per_page=1" \
             --jq '.artifacts[] | select(.expired | not) | .workflow_run.id')"
           if [[ -n "$run" ]]; then
-            gh run download "$run" --name "ccache-$name" --dir "$RUNNER_TEMP/previous"
+            bash tools/download.sh "$run" "$RUNNER_TEMP/previous" --name "ccache-$name"
             tar --extract --file "$RUNNER_TEMP/previous/ccache.tar" --directory /home/runner/engine/ccache
             rm -r "$RUNNER_TEMP/previous"
           fi
