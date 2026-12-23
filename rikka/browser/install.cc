@@ -8,6 +8,7 @@
 #include "chrome/browser/chrome_browser_main.h"
 #include "components/renderer_context_menu/render_view_context_menu_base.h"
 #include "rikka/blocking/blocking_factory.h"
+#include "rikka/browser/components.h"
 #include "rikka/browser/hosted_login.h"
 #include "rikka/browser/hosted_permission_prompt.h"
 #include "rikka/browser/hosted_window.h"
@@ -33,6 +34,7 @@ void InstallHooks() {
   hooks.add_main_parts = [](ChromeBrowserMainParts* parts) {
     parts->AddParts(std::make_unique<MainParts>());
   };
+  hooks.register_components = &RegisterComponents;
   hooks.add_throttles = &NavigationGate::Add;
   hooks.set_hovered_link = [](content::WebContents* contents, const GURL& link) {
     if (TabPage* page = TabPage::Showing(contents)) {

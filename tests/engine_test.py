@@ -635,6 +635,20 @@ class EngineTest(unittest.TestCase):
         host.send(set_user_content={"tab": tab, "content": {}})
         self.assertEqual(evaluated("getComputedStyle(document.documentElement).color"), "rgb(0, 0, 0)")
 
+    def test_media_types_are_supported(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/asking")
+        host.title(tab, "asking")
+        for media in (
+            'video/mp4; codecs="avc1.640028"',
+            'video/mp4; codecs="av01.0.08M.08"',
+            'video/webm; codecs="vp9"',
+            'audio/mp4; codecs="mp4a.40.2"',
+            'audio/webm; codecs="opus"',
+        ):
+            with self.subTest(media):
+                self.assertTrue(host.evaluate(tab, f"MediaSource.isTypeSupported({json.dumps(media)})"))
+
     def test_pages_follow_appearance(self):
         host = self.host
         host.send(set_appearance={"dark": True})

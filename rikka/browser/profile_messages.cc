@@ -9,7 +9,6 @@
 #include "base/logging.h"
 #include "base/scoped_observation.h"
 #include "base/time/time.h"
-#include "base/unguessable_token.h"
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/browsing_data/chrome_browsing_data_remover_constants.h"
@@ -32,6 +31,7 @@
 #include "rikka/browser/appearance.h"
 #include "rikka/browser/profile_service.h"
 #include "rikka/channel/host_connection.h"
+#include "services/network/public/cpp/constants.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
@@ -164,7 +164,7 @@ void Preconnect(const engine::Preconnect& request) {
   if (predictor) {
     predictor->PrepareForPageLoad(/*initiator_origin=*/std::nullopt, GURL(request.url()),
                                   predictors::HintOrigin::OMNIBOX,
-                                  base::UnguessableToken::Null(), /*preconnectable=*/true);
+                                  network::GetNoOpNetworkRestrictionsId(), /*preconnectable=*/true);
   }
 }
 

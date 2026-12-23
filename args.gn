@@ -30,7 +30,8 @@ disable_fieldtrial_testing_config = true
 ozone_auto_platforms = false
 ozone_extra_path = "//rikka/ozone.gni"
 ozone_platform = "rikka"
-ozone_platform_headless = true
+ozone_platform_headless = false
+angle_vulkan_display_mode = "offscreen"
 angle_use_wayland = false
 angle_use_x11 = false
 rtc_use_x11 = false
@@ -63,6 +64,9 @@ webnn_use_tflite = false
 
 enable_openxr = false
 enable_vr = false
+
+# On-device models are Google's, downloaded for features that Rikka does not have.
+use_on_device_model_service = false
 
 pdf_enable_xfa = false
 pdf_use_agg = false

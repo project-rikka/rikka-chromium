@@ -14,6 +14,10 @@ class GURL;
 class LoginHandler;
 class RenderViewContextMenuBase;
 
+namespace component_updater {
+class ComponentUpdateService;
+}  // namespace component_updater
+
 namespace content {
 class JavaScriptDialogManager;
 class NavigationThrottleRegistry;
@@ -41,6 +45,8 @@ struct Hooks {
   BrowserWindow* (*create_window)(BrowserWindowInterface* browser) = nullptr;
   // Adds a part to the start and end of the browser process.
   void (*add_main_parts)(ChromeBrowserMainParts* parts) = nullptr;
+  // Registers the components that are downloaded and kept up to date.
+  void (*register_components)(component_updater::ComponentUpdateService* updater) = nullptr;
   // Adds what decides about navigations.
   void (*add_throttles)(content::NavigationThrottleRegistry& registry) = nullptr;
 

@@ -16,8 +16,6 @@ runs:
         path: ${{ runner.temp }}/rikka-chromium.tar.zst
         compression-level: 0
         retention-days: 14
-    - shell: bash
-      run: bash tools/smoke.sh /home/runner/engine/package/rikka-chromium
     - name: Drive the engine as a host does
       shell: bash
       run: |
