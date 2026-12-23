@@ -1,0 +1,34 @@
+diff --git a/third_party/angle/src/common/linux/dma_buf_utils.cpp b/third_party/angle/src/common/linux/dma_buf_utils.cpp
+index d9ea5fd..1bcd0f4 100644
+--- a/third_party/angle/src/common/linux/dma_buf_utils.cpp
++++ b/third_party/angle/src/common/linux/dma_buf_utils.cpp
+@@ -149,6 +149,8 @@ std::vector<VkFormat> DrmFourCCFormatToVkFormats(int fourccFormat)
+             return {VK_FORMAT_B5G6R5_UNORM_PACK16};
+         case DRM_FORMAT_NV12:
+             return {VK_FORMAT_G8_B8R8_2PLANE_420_UNORM};
++        case DRM_FORMAT_P010:
++            return {VK_FORMAT_G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16};
+         default:
+             WARN() << "Unknown dma_buf format " << fourccFormat
+                    << " used to initialize an EGL image.";
+diff --git a/ui/ozone/common/native_pixmap_egl_binding.cc b/ui/ozone/common/native_pixmap_egl_binding.cc
+index d0807f8..31ba4f3 100644
+--- a/ui/ozone/common/native_pixmap_egl_binding.cc
++++ b/ui/ozone/common/native_pixmap_egl_binding.cc
+@@ -160,13 +160,9 @@ bool NativePixmapEGLBinding::InitializeFromNativePixmap(
+         attrs.push_back(EGL_ITU_REC2020_EXT);
+         break;
+       case gfx::ColorSpace::MatrixID::BT709:
+-        // Full-range frames are not promoted to overlays, so they don't need
+-        // the DRM/KMS BT.601 workaround below.
+-        if (color_space.GetRangeID() == gfx::ColorSpace::RangeID::FULL) {
+-          attrs.push_back(EGL_ITU_REC709_EXT);
+-          break;
+-        }
+-        [[fallthrough]];
++        // Rikka's platform promotes no frame to an overlay.
++        attrs.push_back(EGL_ITU_REC709_EXT);
++        break;
+       default:
+         attrs.push_back(EGL_ITU_REC601_EXT);
+     }
