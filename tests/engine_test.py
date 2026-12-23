@@ -78,6 +78,11 @@ ADVERTISED_PAGE = """<!doctype html>
 </script>
 """
 
+CHOOSING_PAGE = """<!doctype html>
+<title>choosing</title>
+<select style="width: 300px"><option>one<option>two<option>three</select>
+"""
+
 STRICT_PAGE = """<!doctype html>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
 <title>strict</title>
@@ -85,6 +90,7 @@ STRICT_PAGE = """<!doctype html>
 
 FILES = {
     "/strict": ("text/html", STRICT_PAGE),
+    "/choosing": ("text/html", CHOOSING_PAGE),
     "/asking": ("text/html", ASKING_PAGE),
     "/advertised": ("text/html", ADVERTISED_PAGE),
     "/ad.js": ("text/javascript", "document.title += ' ad'"),
@@ -401,6 +407,17 @@ class EngineTest(unittest.TestCase):
         host.send(click_extension={"tab": tab, "extension": extension})
         popup = host.message("view_opened")
         self.assertEqual(popup.parent, host.views[tab])
+
+    def test_list_of_page_belongs_to_it(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/choosing")
+        host.title(tab, "choosing")
+        host.messages.clear()
+        host.evaluate(tab, "void document.querySelector('select').showPicker()")
+        popup = host.message("view_opened")
+        self.assertEqual((popup.kind, popup.parent), (view_pb2.ViewOpened.KIND_MENU, host.views[tab]))
+        host.send(configure_view={"view": popup.view, "bounds": popup.bounds, "scale": 1, "visible": True})
+        host.wait("drawn list", lambda: popup.view in host.surfaces and host.surfaces[popup.view].color)
 
     def test_menu_holds_items_of_extension(self):
         host = self.host

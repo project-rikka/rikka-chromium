@@ -102,7 +102,11 @@ class Platform : public ui::OzonePlatform {
   }
 
   const PlatformProperties& GetPlatformProperties() override {
-    static const base::NoDestructor<PlatformProperties> properties;
+    struct Properties : PlatformProperties {
+      // The lists that pages open name the page only this way, and the host shows no popup that belongs to nothing.
+      Properties() { set_parent_for_non_top_level_windows = true; }
+    };
+    static const base::NoDestructor<Properties> properties;
     return *properties;
   }
 
