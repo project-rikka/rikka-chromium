@@ -36,5 +36,6 @@ runs:
         # The build keeps the names of functions, which the package is stripped of, beside the program.
         build=/home/runner/engine/src/out/engine
         [[ ! -f "$build/exe.unstripped/chrome" ]] || cp "$build/exe.unstripped/chrome" "$build/chrome"
+        cp /home/runner/engine/package/rikka-chromium/librikka_blocking.so "$build/"
         RIKKA_ENGINE_DEBUG=1 RIKKA_ENGINE="$build" PYTHONPATH="$RUNNER_TEMP/protocol" \
           python tests/engine_test.py || true

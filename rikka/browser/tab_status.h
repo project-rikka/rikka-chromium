@@ -48,6 +48,7 @@ class TabStatus : public content::WebContentsObserver,
 
   // content::WebContentsObserver:
   void DidStartNavigation(content::NavigationHandle* navigation) override;
+  void ReadyToCommitNavigation(content::NavigationHandle* navigation) override;
   void DidFinishNavigation(content::NavigationHandle* navigation) override;
   void LoadProgressChanged(double progress) override;
   void DidStartLoading() override;

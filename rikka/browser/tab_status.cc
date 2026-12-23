@@ -253,13 +253,19 @@ void TabStatus::DidStartNavigation(content::NavigationHandle* navigation) {
   SendState();
 }
 
+void TabStatus::ReadyToCommitNavigation(content::NavigationHandle* navigation) {
+  // The new page may lose requests before the browser hears that it is there.
+  if (navigation->IsInPrimaryMainFrame()) {
+    blocked_ = 0;
+  }
+}
+
 void TabStatus::DidFinishNavigation(content::NavigationHandle* navigation) {
   if (!navigation->IsInPrimaryMainFrame()) {
     return;
   }
   if (navigation->HasCommitted() && !navigation->IsSameDocument()) {
     hovered_link_.clear();
-    blocked_ = 0;
   }
   // The host learns where the page is before it learns that it arrived.
   SendState();
