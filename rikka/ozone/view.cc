@@ -108,15 +108,10 @@ void View::Configure(const engine::ConfigureView& configuration) {
     }
   }
 
-  const ui::PlatformWindowState state = configuration.fullscreen()
-                                            ? ui::PlatformWindowState::kFullScreen
-                                            : ui::PlatformWindowState::kNormal;
-  if (state != state_) {
-    const ui::PlatformWindowState before = std::exchange(state_, state);
-    delegate_->OnWindowStateChanged(before, state);
-    if (!alive) {
-      return;
-    }
+  SetState(configuration.fullscreen() ? ui::PlatformWindowState::kFullScreen
+                                      : ui::PlatformWindowState::kNormal);
+  if (!alive) {
+    return;
   }
 
   if (configuration.visible() != seen_) {
@@ -263,6 +258,15 @@ bool View::HasCapture() const {
 
 void View::SetFullscreen(bool fullscreen, int64_t target_display_id) {
   Request([fullscreen](engine::ViewRequested& request) { request.set_fullscreen(fullscreen); });
+  // Chromium takes back what a page asked for unless the state holds at once. The host only follows it.
+  SetState(fullscreen ? ui::PlatformWindowState::kFullScreen : ui::PlatformWindowState::kNormal);
+}
+
+void View::SetState(ui::PlatformWindowState state) {
+  if (state != state_) {
+    const ui::PlatformWindowState before = std::exchange(state_, state);
+    delegate_->OnWindowStateChanged(before, state);
+  }
 }
 
 void View::Maximize() {}

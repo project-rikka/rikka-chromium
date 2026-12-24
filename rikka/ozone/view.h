@@ -90,6 +90,7 @@ class View : public ui::PlatformWindow {
  private:
   void Dispatch(std::unique_ptr<ui::Event> event);
   void RememberPointer(const engine::Point& position);
+  void SetState(ui::PlatformWindowState state);
 
   // Fills in a request to the host and sends it.
   template <typename Fill>

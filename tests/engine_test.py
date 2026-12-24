@@ -657,6 +657,31 @@ class EngineTest(unittest.TestCase):
         host.click(first)
         host.wait("green page", lambda: host.color(first) == GREEN)
 
+    def test_page_enters_and_leaves_fullscreen(self):
+        host = self.host
+        tab = host.open(f"{self.origin}/")
+        host.wait("red page", lambda: host.color(tab) == RED)
+        host.messages.clear()
+        host.evaluate(tab, """
+            document.onfullscreenchange = () => document.title = document.fullscreenElement ? "whole" : "part";
+            void document.documentElement.requestFullscreen()""")
+        requested = lambda fullscreen: any(
+            message.view_requested.HasField("fullscreen") and message.view_requested.fullscreen == fullscreen
+            for message in host.messages)
+        host.wait("request for fullscreen", lambda: requested(True))
+        host.send(configure_view={
+            "view": host.views[tab], "bounds": {"width": 2 * WIDTH, "height": 2 * HEIGHT}, "scale": 1,
+            "visible": True, "fullscreen": True})
+        host.title(tab, "whole")
+        host.wait("fullscreen tab", lambda: host.tabs[tab].fullscreen)
+
+        host.messages.clear()
+        host.send(command_tab={"tab": tab, "command": "COMMAND_EXIT_FULLSCREEN"})
+        host.wait("request to leave fullscreen", lambda: requested(False))
+        host.show(host.views[tab])
+        host.title(tab, "part")
+        host.wait("windowed tab", lambda: not host.tabs[tab].fullscreen)
+
     def script_message(self, handler):
         return self.host.wait(handler, lambda: next(
             (message.script_message for message in self.host.messages
