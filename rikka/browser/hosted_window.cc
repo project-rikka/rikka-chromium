@@ -25,6 +25,7 @@
 #include "content/public/browser/eye_dropper.h"
 #include "content/public/browser/keyboard_event_processing_result.h"
 #include "content/public/browser/web_contents.h"
+#include "rikka/browser/hosted_find_bar.h"
 #include "rikka/browser/profile_service.h"
 #include "rikka/browser/tab_page.h"
 #include "rikka/browser/tab_status.h"
@@ -471,7 +472,7 @@ bool HostedWindow::HandleKeyboardEvent(const input::NativeWebKeyboardEvent& even
 }
 
 std::unique_ptr<FindBar> HostedWindow::CreateFindBar() {
-  return nullptr;
+  return std::make_unique<HostedFindBar>();
 }
 
 web_modal::WebContentsModalDialogHost* HostedWindow::GetWebContentsModalDialogHost() {

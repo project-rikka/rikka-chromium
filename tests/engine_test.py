@@ -645,6 +645,18 @@ class EngineTest(unittest.TestCase):
         host.click(first)
         host.wait("green page", lambda: host.color(first) == GREEN)
 
+    def test_tab_opens_beside_a_search(self):
+        host = self.host
+        first = host.open(f"{self.origin}/first")
+        host.wait("red page", lambda: host.color(first) == RED)
+        host.send(find={"tab": first, "text": "first"})
+        host.wait("search", lambda: next(
+            (message.find_result for message in host.messages if message.find_result.final), None))
+        second = host.open(f"{self.origin}/second", active=False)
+        host.wait("second page", lambda: host.tabs[second].url == f"{self.origin}/second")
+        host.click(first)
+        host.wait("green page", lambda: host.color(first) == GREEN)
+
     def script_message(self, handler):
         return self.host.wait(handler, lambda: next(
             (message.script_message for message in self.host.messages
