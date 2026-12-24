@@ -189,14 +189,13 @@ def compile_shard(options):
 
 
 def check(_):
-    """Compiles Rikka's own files and the Chromium files that patches change, without linking anything."""
+    """Compiles what the engine takes of Rikka's own files and of the files that patches change, without linking it."""
     patched = {
         Path(path).with_suffix("")
         for patch in overlay.patches(REPOSITORY, ungoogled()) for path in patch.paths() if path.endswith(".cc")
     }
     wanted = []
-    for line in ninja_tool("targets", "all"):
-        output = line.rsplit(": ", 1)[0]
+    for output in ninja_tool("inputs", TARGET):
         if match := re.fullmatch(r"obj/(.+)\.o", output):
             # An object lies in the folder of its source, or in one below it that its target is named after.
             path = Path(match[1])
