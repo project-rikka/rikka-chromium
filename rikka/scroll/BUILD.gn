@@ -1,0 +1,28 @@
+source_set("scroll") {
+  sources = [
+    "scroll_spring.cc",
+    "scroll_spring.h",
+    "snap_scope.cc",
+    "snap_scope.h",
+    "toolkit_scroll.cc",
+    "toolkit_scroll.h",
+  ]
+  deps = [
+    "//base",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# Apart from the rest, since //ui/events depends on much that //cc/animation does without.
+source_set("coast") {
+  sources = [
+    "coast_curve.cc",
+    "coast_curve.h",
+  ]
+  deps = [
+    ":scroll",
+    "//base",
+    "//ui/events:events_base",
+    "//ui/gfx/geometry",
+  ]
+}

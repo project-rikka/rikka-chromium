@@ -4,6 +4,7 @@ import base64
 import collections
 import http.server
 import json
+import math
 import mmap
 import os
 import selectors
@@ -90,6 +91,19 @@ CHOOSING_PAGE = """<!doctype html>
 <select style="width: 300px"><option>one<option>two<option>three</select>
 """
 
+SCROLLING_PAGE = """<!doctype html>
+<title>scrolling</title>
+<style>html, body { margin: 0; background: rgb(255, 0, 0) } div { width: 10px; height: 10000px }</style>
+<div></div>
+<script>
+  let offsets = [], ended = false, turned;
+  const look = (time) => { offsets.push([time / 1000, scrollY]); requestAnimationFrame(look); };
+  requestAnimationFrame(look);
+  addEventListener("scrollend", () => ended = true);
+  addEventListener("wheel", (event) => turned = [event.deltaY, event.wheelDeltaY], {passive: true});
+</script>
+"""
+
 STRICT_PAGE = """<!doctype html>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'">
 <title>strict</title>
@@ -97,6 +111,7 @@ STRICT_PAGE = """<!doctype html>
 
 FILES = {
     "/strict": ("text/html", STRICT_PAGE),
+    "/scrolling": ("text/html", SCROLLING_PAGE),
     "/choosing": ("text/html", CHOOSING_PAGE),
     "/asking": ("text/html", ASKING_PAGE),
     "/advertised": ("text/html", ADVERTISED_PAGE),
@@ -786,6 +801,76 @@ class EngineTest(unittest.TestCase):
             body=base64.b64encode(b"<title>store</title>").decode())
         host.title(tab, "store")
         self.assertEqual(host.evaluate(tab, "typeof chrome.webstorePrivate"), "object")
+
+    def open_scrolling(self):
+        """Opens a long page under springs so soft that frames show how they move: at rates of 4/s and 2/s."""
+        self.start("--enable-features=ToolkitScroll:scroll_stiffness/16/coast_stiffness/4")
+        tab = self.host.open(f"{self.origin}/scrolling")
+        # Input finds the page only once it is drawn.
+        self.host.wait("red page", lambda: self.host.color(tab) == RED)
+        return tab
+
+    def scroll(self, tab, move):
+        """Has something move the page, and returns when it was where."""
+        host = self.host
+        host.evaluate(tab, "void (offsets = [], ended = false)")
+        move()
+        host.wait("end of the scroll", lambda: host.evaluate(tab, "ended"))
+        return json.loads(host.evaluate(tab, "JSON.stringify([...offsets, [performance.now() / 1000, scrollY]])"))
+
+    def turn_wheel(self, tab, delta):
+        self.host.send(wheel={
+            "view": self.host.views[tab], "time": time.monotonic_ns(), "position": {"x": WIDTH / 2, "y": HEIGHT / 2},
+            "notches_y": 120, "delta": {"y": delta}})
+
+    def stroke(self, tab, distance, speed):
+        for phase, delta in (("PHASE_MOVE", distance), ("PHASE_FLING", speed)):
+            self.host.send(touchpad_scroll={
+                "view": self.host.views[tab], "time": time.monotonic_ns(), "phase": phase,
+                "position": {"x": WIDTH / 2, "y": HEIGHT / 2}, "delta": {"y": delta}})
+
+    @staticmethod
+    def seconds_between(offsets, start, end):
+        """How long the page took from one share of its way to another."""
+        origin, target = offsets[0][1], offsets[-1][1]
+        reached = lambda share: next(at for at, offset in offsets if (offset - origin) / (target - origin) >= share)
+        return reached(end) - reached(start)
+
+    def test_wheel_sets_off_at_full_speed_and_eases_out(self):
+        tab = self.open_scrolling()
+        offsets = self.scroll(tab, lambda: self.turn_wheel(tab, 400))
+        self.assertEqual(offsets[-1][1], 400)
+        self.assertEqual(json.loads(self.host.evaluate(tab, "JSON.stringify(turned)")), [400, -120])
+        self.assertAlmostEqual(self.seconds_between(offsets, 0.1, 0.9), math.log(9) / 4, delta=0.1)
+
+    def test_smooth_jump_eases_in_and_out(self):
+        tab = self.open_scrolling()
+        offsets = self.scroll(tab, lambda: self.host.evaluate(tab, "scrollTo({top: 1000, behavior: 'smooth'})"))
+        self.assertEqual(offsets[-1][1], 1000)
+        # (1 + x) * exp(-x) is 0.9 at 0.532 and 0.1 at 3.890.
+        self.assertAlmostEqual(self.seconds_between(offsets, 0.1, 0.9), (3.890 - 0.532) / 4, delta=0.1)
+
+    def test_touchpad_coasts_until_a_press(self):
+        tab = self.open_scrolling()
+        offsets = self.scroll(tab, lambda: self.stroke(tab, 100, 1000))
+        self.assertAlmostEqual(offsets[-1][1], 100 + 1000 / 2, delta=1)
+
+        def stopped():
+            self.stroke(tab, 100, 4000)
+            self.host.wait("coasting page", lambda: self.host.evaluate(tab, "scrollY") > 1000)
+            self.host.click(tab)
+
+        offsets = self.scroll(tab, stopped)
+        self.assertLess(offsets[-1][1], 600 + 100 + 4000 / 2 - 100)
+
+    def test_scrolled_distance_follows_scale(self):
+        tab = self.open_scrolling()
+        self.host.send(configure_view={
+            "view": self.host.views[tab], "bounds": {"width": 2 * WIDTH, "height": 2 * HEIGHT}, "scale": 2,
+            "visible": True})
+        self.host.wait("scaled page", lambda: self.host.evaluate(tab, "devicePixelRatio") == 2)
+        self.assertEqual(self.scroll(tab, lambda: self.turn_wheel(tab, 400))[-1][1], 200)
+        self.assertAlmostEqual(self.scroll(tab, lambda: self.stroke(tab, 200, 0))[-1][1], 300, delta=1)
 
     def test_engine_ends_with_host(self):
         self.assertEqual(self.host.close(), 0)

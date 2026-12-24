@@ -11,6 +11,7 @@
 #include "ui/events/types/event_type.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/vector2d.h"
+#include "ui/gfx/geometry/vector2d_conversions.h"
 
 namespace rikka {
 
@@ -20,6 +21,11 @@ constexpr int kTouchpadFingers = 2;
 
 gfx::PointF ToPoint(const engine::Point& point) {
   return gfx::PointF(point.x(), point.y());
+}
+
+// Chromium's offsets are independent of the scale, and grow to the left and up.
+gfx::Vector2dF ToScrollOffset(const engine::Point& delta, float scale) {
+  return gfx::Vector2dF(-delta.x() / scale, -delta.y() / scale);
 }
 
 int ToButtonFlag(engine::PointerEvent::Button button) {
@@ -114,16 +120,18 @@ std::vector<std::unique_ptr<ui::Event>> PointerState::ReleaseAll() {
   return released;
 }
 
-std::unique_ptr<ui::Event> Translate(const engine::WheelEvent& event) {
-  // Chromium's offsets grow to the left and up.
-  const gfx::Vector2d offset(-event.notches_x(), -event.notches_y());
+std::unique_ptr<ui::Event> WheelState::Translate(const engine::WheelEvent& event, float scale) {
+  const gfx::Vector2d notches(-event.notches_x(), -event.notches_y());
+  owed_ += ToScrollOffset(event.delta(), scale);
+  const gfx::Vector2d offset = gfx::ToRoundedVector2d(owed_);
+  owed_ -= offset;
   const gfx::PointF position = ToPoint(event.position());
   return std::make_unique<ui::MouseWheelEvent>(offset, position, position,
                                                ToTimeTicks(event.time()),
-                                               ToEventFlags(event.modifiers()), 0, offset);
+                                               ToEventFlags(event.modifiers()), 0, notches);
 }
 
-std::unique_ptr<ui::Event> Translate(const engine::TouchpadScrollEvent& event) {
+std::unique_ptr<ui::Event> Translate(const engine::TouchpadScrollEvent& event, float scale) {
   ui::EventType type;
   switch (event.phase()) {
     case engine::TouchpadScrollEvent::PHASE_HOLD:
@@ -139,11 +147,10 @@ std::unique_ptr<ui::Event> Translate(const engine::TouchpadScrollEvent& event) {
       return nullptr;
   }
   const gfx::PointF position = ToPoint(event.position());
-  const float dx = -event.delta().x();
-  const float dy = -event.delta().y();
+  const gfx::Vector2dF offset = ToScrollOffset(event.delta(), scale);
   return std::make_unique<ui::ScrollEvent>(type, position, position, ToTimeTicks(event.time()),
-                                           ToEventFlags(event.modifiers()), dx, dy, dx, dy,
-                                           kTouchpadFingers);
+                                           ToEventFlags(event.modifiers()), offset.x(), offset.y(),
+                                           offset.x(), offset.y(), kTouchpadFingers);
 }
 
 std::unique_ptr<ui::Event> Translate(const engine::TouchpadPinchEvent& event) {

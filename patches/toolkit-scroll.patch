@@ -1,0 +1,372 @@
+diff --git a/cc/BUILD.gn b/cc/BUILD.gn
+index c7828e2..15ad19c 100644
+--- a/cc/BUILD.gn
++++ b/cc/BUILD.gn
+@@ -541,6 +541,8 @@ cc_component("cc") {
+     "//gpu/vulkan:buildflags",
+     "//media",  # For VideoLayerImpl.
+     "//mojo/public/cpp/bindings:struct_traits",
++    "//rikka/scroll",
++    "//rikka/scroll:coast",
+     "//services/metrics/public/cpp:ukm_builders",
+     "//services/metrics/public/mojom",
+     "//services/tracing/public/cpp",
+diff --git a/cc/animation/BUILD.gn b/cc/animation/BUILD.gn
+index 9c81f75..37075f7 100644
+--- a/cc/animation/BUILD.gn
++++ b/cc/animation/BUILD.gn
+@@ -52,6 +52,7 @@ cc_component("animation") {
+     "//base",
+     "//cc",
+     "//cc/paint",
++    "//rikka/scroll",
+     "//ui/gfx",
+     "//ui/gfx/animation/keyframe",
+     "//ui/gfx/geometry",
+diff --git a/cc/animation/scroll_offset_animation_curve.cc b/cc/animation/scroll_offset_animation_curve.cc
+index 3e57ae3..ca536ce 100644
+--- a/cc/animation/scroll_offset_animation_curve.cc
++++ b/cc/animation/scroll_offset_animation_curve.cc
+@@ -78,6 +78,20 @@ std::unique_ptr<TimingFunction> EaseInOutWithInitialSlope(
+       control_points.y2);
+ }
+ 
++std::optional<rikka::ScrollSpring> CreateSpring(
++    ScrollOffsetAnimationCurve::ScrollType scroll_type) {
++  switch (scroll_type) {
++    case ScrollOffsetAnimationCurve::ScrollType::kMouseWheel:
++      return rikka::ScrollSpring::Create(
++          rikka::ScrollSpring::Drive::kLaunched);
++    case ScrollOffsetAnimationCurve::ScrollType::kKeyboard:
++    case ScrollOffsetAnimationCurve::ScrollType::kProgrammatic:
++      return rikka::ScrollSpring::Create(rikka::ScrollSpring::Drive::kEased);
++    case ScrollOffsetAnimationCurve::ScrollType::kAutoScroll:
++      return std::nullopt;
++  }
++}
++
+ base::TimeDelta VelocityBasedDurationBound(gfx::Vector2dF old_delta,
+                                            double velocity,
+                                            gfx::Vector2dF new_delta) {
+@@ -114,7 +128,8 @@ ScrollOffsetAnimationCurve::ScrollOffsetAnimationCurve(
+       animation_type_(animation_type),
+       scroll_type_(scroll_type),
+       duration_behavior_(duration_behavior),
+-      has_set_initial_value_(false) {
++      has_set_initial_value_(false),
++      spring_(CreateSpring(scroll_type)) {
+   DCHECK_EQ(animation_type == AnimationType::kEaseInOut,
+             duration_behavior.has_value());
+   switch (animation_type) {
+@@ -235,6 +250,12 @@ void ScrollOffsetAnimationCurve::SetInitialValue(
+   initial_value_ = initial_value;
+   has_set_initial_value_ = true;
+ 
++  if (spring_) {
++    spring_->Start(initial_value, target_value_, delayed_by);
++    total_animation_duration_ = spring_->RestsAt();
++    return;
++  }
++
+   gfx::Vector2dF delta = target_value_ - initial_value;
+   total_animation_duration_ = SegmentDuration(delta, delayed_by, velocity);
+ }
+@@ -247,9 +268,16 @@ void ScrollOffsetAnimationCurve::ApplyAdjustment(
+     const gfx::Vector2dF& adjustment) {
+   initial_value_ = initial_value_ + adjustment;
+   target_value_ = target_value_ + adjustment;
++  if (spring_) {
++    spring_->Shift(adjustment);
++  }
+ }
+ 
+ gfx::PointF ScrollOffsetAnimationCurve::GetValue(base::TimeDelta t) const {
++  if (spring_) {
++    return spring_->OffsetAt(t);
++  }
++
+   const base::TimeDelta duration = total_animation_duration_ - last_retarget_;
+   t -= last_retarget_;
+ 
+@@ -304,6 +332,7 @@ ScrollOffsetAnimationCurve::CloneToScrollOffsetAnimationCurve() const {
+   curve_clone->total_animation_duration_ = total_animation_duration_;
+   curve_clone->last_retarget_ = last_retarget_;
+   curve_clone->has_set_initial_value_ = has_set_initial_value_;
++  curve_clone->spring_ = spring_;
+   return curve_clone;
+ }
+ 
+@@ -348,6 +377,13 @@ void ScrollOffsetAnimationCurve::UpdateTarget(base::TimeDelta t,
+   if (animation_type_ == AnimationType::kLinear)
+     return;
+ 
++  if (spring_) {
++    spring_->Retarget(t, new_target);
++    target_value_ = new_target;
++    total_animation_duration_ = spring_->RestsAt();
++    return;
++  }
++
+   // If the new UpdateTarget actually happened before the previous one, keep
+   // |t| as the most recent, but reduce the duration of any generated
+   // animation.
+diff --git a/cc/animation/scroll_offset_animation_curve.h b/cc/animation/scroll_offset_animation_curve.h
+index 80a4af8..6307864 100644
+--- a/cc/animation/scroll_offset_animation_curve.h
++++ b/cc/animation/scroll_offset_animation_curve.h
+@@ -12,6 +12,7 @@
+ #include "base/memory/raw_ptr.h"
+ #include "base/time/time.h"
+ #include "cc/animation/animation_export.h"
++#include "rikka/scroll/scroll_spring.h"
+ #include "ui/gfx/animation/keyframe/animation_curve.h"
+ #include "ui/gfx/geometry/point_f.h"
+ #include "ui/gfx/geometry/vector2d_f.h"
+@@ -169,6 +170,9 @@ class CC_ANIMATION_EXPORT ScrollOffsetAnimationCurve
+ 
+   bool has_set_initial_value_;
+ 
++  // Takes the place of the timing function where Rikka's host has a say.
++  std::optional<rikka::ScrollSpring> spring_;
++
+   static std::optional<double> animation_duration_for_testing_;
+ 
+   raw_ptr<Target, DanglingUntriaged> target_ = nullptr;
+diff --git a/cc/input/input_handler.cc b/cc/input/input_handler.cc
+index 8eab4b3..48ff389 100644
+--- a/cc/input/input_handler.cc
++++ b/cc/input/input_handler.cc
+@@ -35,6 +35,8 @@
+ #include "cc/trees/layer_tree_settings.h"
+ #include "cc/trees/property_tree.h"
+ #include "cc/trees/scroll_node.h"
++#include "rikka/scroll/snap_scope.h"
++#include "rikka/scroll/toolkit_scroll.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/events/types/scroll_types.h"
+ #include "ui/gfx/geometry/point.h"
+@@ -418,7 +420,7 @@ InputHandlerScrollResult InputHandler::ScrollUpdate(
+   float initial_top_controls_offset =
+       compositor_delegate_->GetBrowserControlsTopOffset();
+ 
+-  ScrollLatchedScroller(scroll_state, delayed_by);
++  ScrollLatchedScroller(scroll_state, rikka::CaughtUpDelay(delayed_by));
+ 
+   delta_consumed_for_scroll_gesture_ |=
+       scroll_state.delta_consumed_for_scroll_sequence();
+@@ -2559,6 +2561,7 @@ bool InputHandler::SnapAtScrollEnd(SnapReason reason) {
+ 
+   gfx::Vector2dF delta = snap.position - current_position;
+   bool did_animate = false;
++  const rikka::SnapScope snapping;
+   if (scroll_node->scrolls_outer_viewport) {
+     gfx::Vector2dF scaled_delta(delta);
+     scaled_delta.Scale(compositor_delegate_->PageScaleFactor());
+diff --git a/cc/input/snap_fling_curve.cc b/cc/input/snap_fling_curve.cc
+index e904639..48c1cb3 100644
+--- a/cc/input/snap_fling_curve.cc
++++ b/cc/input/snap_fling_curve.cc
+@@ -9,6 +9,7 @@
+ 
+ #include "build/build_config.h"
+ #include "cc/base/features.h"
++#include "rikka/scroll/coast_curve.h"
+ 
+ namespace cc {
+ namespace {
+@@ -37,6 +38,11 @@ constexpr float kMaxDecayFactor = 0.96f;
+ // displacement.
+ constexpr float kMaxSlowDecayFactor = 0.99f;
+ 
++// A page goes on to its snap position the way it already coasts.
++double DecayRatio() {
++  return rikka::CoastCurve::SpeedLeft(kFrameTime).value_or(kRatio);
++}
++
+ double GetDistanceFromDisplacement(gfx::Vector2dF displacement) {
+   return std::hypot(displacement.x(), displacement.y());
+ }
+@@ -47,14 +53,15 @@ double EstimateFramesFromDistance(double distance) {
+   // total distance as (1 - kRatio^(-n)) / (1 - (1 / kRatio)). Solving this
+   // could get n as below, which is the total number of deltas in the sequence,
+   // and is also the total frames needed to finish the curve.
+-  return std::ceil(-std::log(1 - distance * (1 - 1 / kRatio)) /
+-                   std::log(kRatio));
++  const double ratio = DecayRatio();
++  return std::ceil(-std::log(1 - distance * (1 - 1 / ratio)) / std::log(ratio));
+ }
+ 
+ double CalculateFirstDelta(double distance, double frames) {
+   // distance = first_delta (1 - kRatio^(frames) / (1 - kRatio)).
+   // We can get the |first_delta| by solving the equation above.
+-  return distance * (1 - kRatio) / (1 - std::pow(kRatio, frames));
++  const double ratio = DecayRatio();
++  return distance * (1 - ratio) / (1 - std::pow(ratio, frames));
+ }
+ 
+ bool IsWithinOnePixel(gfx::Vector2dF actual, gfx::Vector2dF target) {
+@@ -113,8 +120,9 @@ SnapFlingCurve::~SnapFlingCurve() = default;
+ 
+ double SnapFlingCurve::GetCurrentCurveDistance(base::TimeDelta current_time) {
+   const double current_frame = current_time / kFrameTime + 1;
++  const double ratio = DecayRatio();
+   const double sum =
+-      first_delta_ * (1 - std::pow(kRatio, current_frame)) / (1 - kRatio);
++      first_delta_ * (1 - std::pow(ratio, current_frame)) / (1 - ratio);
+   return std::min(sum, total_distance_);
+ }
+ 
+diff --git a/components/input/fling_controller.cc b/components/input/fling_controller.cc
+index de91238..4a72421 100644
+--- a/components/input/fling_controller.cc
++++ b/components/input/fling_controller.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "components/input/fling_controller.h"
+ 
++#include <utility>
++
+ #include "base/time/default_tick_clock.h"
+ #include "base/time/time.h"
+ #include "base/trace_event/trace_event.h"
+@@ -248,6 +250,8 @@ void FlingController::ProgressFling(
+     return;
+   }
+ 
++  delta_to_scroll += std::exchange(current_fling_parameters_.unsent_delta,
++                                   gfx::Vector2dF());
+   if (std::abs(delta_to_scroll.x()) > kMinInertialScrollDelta ||
+       std::abs(delta_to_scroll.y()) > kMinInertialScrollDelta) {
+     base::TimeTicks event_generation_time =
+@@ -266,6 +270,8 @@ void FlingController::ProgressFling(
+       return;
+     }
+     last_progress_time_ = current_time;
++  } else {
++    current_fling_parameters_.unsent_delta = delta_to_scroll;
+   }
+ 
+   // As long as the fling curve is active, the fling progress must get
+diff --git a/components/input/fling_controller.h b/components/input/fling_controller.h
+index f857ae2..db69401 100644
+--- a/components/input/fling_controller.h
++++ b/components/input/fling_controller.h
+@@ -86,6 +86,8 @@ class COMPONENT_EXPORT(INPUT) FlingController {
+     // The scroll axis locking (railing) mode of the GestureFlingStart event,
+     // forwarded to the scroll updates generated throughout the fling.
+     ui::GestureScrollRailsMode rails_mode = ui::GestureScrollRailsMode::kNone;
++    // Movement too small to send by itself, which the next update takes along.
++    gfx::Vector2dF unsent_delta;
+ 
+     ActiveFlingParameters() : modifiers(0) {}
+   };
+diff --git a/components/input/input_router_impl.cc b/components/input/input_router_impl.cc
+index c34d2c9..66336a3 100644
+--- a/components/input/input_router_impl.cc
++++ b/components/input/input_router_impl.cc
+@@ -141,6 +141,16 @@ void InputRouterImpl::SendMouseEvent(
+     return;
+   }
+ 
++  // Rikka: a press holds a coasting page, as a key does.
++  if (mouse_event.event.GetType() == WebInputEvent::Type::kMouseDown) {
++    auto weak_this = weak_ptr_factory_.GetWeakPtr();
++    gesture_event_queue_.StopFling();
++    if (!weak_this) {
++      dispatch_callback.Reset();
++      return;
++    }
++  }
++
+   SendMouseEventImmediately(mouse_event, std::move(event_result_callback),
+                             dispatch_callback);
+ }
+diff --git a/ui/events/blink/BUILD.gn b/ui/events/blink/BUILD.gn
+index 82effa0..536802a 100644
+--- a/ui/events/blink/BUILD.gn
++++ b/ui/events/blink/BUILD.gn
+@@ -32,6 +32,7 @@ source_set("blink") {
+ 
+   deps = [
+     "//cc",
++    "//rikka/scroll",
+     "//services/tracing/public/cpp",
+     "//third_party/blink/public:blink_headers",
+     "//third_party/one_euro_filter",
+diff --git a/ui/events/blink/fling_booster.cc b/ui/events/blink/fling_booster.cc
+index 4ed9b57..4546074 100644
+--- a/ui/events/blink/fling_booster.cc
++++ b/ui/events/blink/fling_booster.cc
+@@ -5,6 +5,7 @@
+ #include "ui/events/blink/fling_booster.h"
+ 
+ #include "base/trace_event/trace_event.h"
++#include "rikka/scroll/toolkit_scroll.h"
+ 
+ using blink::WebGestureEvent;
+ using blink::WebInputEvent;
+@@ -155,6 +156,11 @@ void FlingBooster::ObserveProgressFling(
+ }
+ 
+ bool FlingBooster::ShouldBoostFling(const WebGestureEvent& fling_start_event) {
++  // Every stroke coasts at its own speed in the host's toolkit.
++  if (rikka::CoastRate()) {
++    return false;
++  }
++
+   CHECK_EQ(WebInputEvent::Type::kGestureFlingStart, fling_start_event.GetType(),
+            base::NotFatalUntil::M163);
+   if (previous_fling_starting_velocity_.IsZero()) {
+diff --git a/ui/events/blink/web_input_event.cc b/ui/events/blink/web_input_event.cc
+index 47601b4..ce41205 100644
+--- a/ui/events/blink/web_input_event.cc
++++ b/ui/events/blink/web_input_event.cc
+@@ -474,10 +474,9 @@ blink::WebMouseWheelEvent MakeWebMouseWheelEventFromUiEvent(
+     webkit_event.delta_units = ui::ScrollGranularity::kScrollByPage;
+   }
+ 
+-  webkit_event.wheel_ticks_x =
+-      webkit_event.delta_x / MouseWheelEvent::kWheelDelta;
+-  webkit_event.wheel_ticks_y =
+-      webkit_event.delta_y / MouseWheelEvent::kWheelDelta;
++  // Rikka's host says how far a step scrolls, which no longer tells the steps.
++  webkit_event.wheel_ticks_x = event.tick_120ths().x() / 120.f;
++  webkit_event.wheel_ticks_y = event.tick_120ths().y() / 120.f;
+   webkit_event.tilt_x = event.pointer_details().tilt_x;
+   webkit_event.tilt_y = event.pointer_details().tilt_y;
+   webkit_event.force = event.pointer_details().force;
+diff --git a/ui/events/gestures/blink/BUILD.gn b/ui/events/gestures/blink/BUILD.gn
+index 0c392bb..2f991bd 100644
+--- a/ui/events/gestures/blink/BUILD.gn
++++ b/ui/events/gestures/blink/BUILD.gn
+@@ -16,6 +16,7 @@ source_set("blink") {
+ 
+   deps = [
+     "//base",
++    "//rikka/scroll:coast",
+     "//third_party/blink/public:blink_headers",
+     "//ui/base:features",
+     "//ui/events",
+diff --git a/ui/events/gestures/blink/web_gesture_curve_impl.cc b/ui/events/gestures/blink/web_gesture_curve_impl.cc
+index e71f3c9..e09d742 100644
+--- a/ui/events/gestures/blink/web_gesture_curve_impl.cc
++++ b/ui/events/gestures/blink/web_gesture_curve_impl.cc
+@@ -10,6 +10,7 @@
+ 
+ #include "base/time/time.h"
+ #include "build/build_config.h"
++#include "rikka/scroll/coast_curve.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/events/gestures/fixed_velocity_curve.h"
+ #include "ui/events/gestures/fling_curve.h"
+@@ -49,6 +50,10 @@ std::unique_ptr<GestureCurve> CreateDefaultPlatformCurve(
+     return std::move(scroller);
+   }
+ 
++  if (auto coast = rikka::CoastCurve::Create(initial_velocity)) {
++    return coast;
++  }
++
+   if (base::FeatureList::IsEnabled(features::kExperimentalFlingAnimation)) {
+     return std::make_unique<PhysicsBasedFlingCurve>(
+         initial_velocity, base::TimeTicks(), pixels_per_inch, boost_multiplier,

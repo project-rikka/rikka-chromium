@@ -151,12 +151,28 @@ void View::ReleaseButtons() {
 
 void View::HandleWheel(const engine::WheelEvent& event) {
   RememberPointer(event.position());
-  Dispatch(Translate(event));
+  stroking_ = false;
+  Dispatch(wheel_.Translate(event, scale_));
 }
 
 void View::HandleTouchpadScroll(const engine::TouchpadScrollEvent& event) {
   RememberPointer(event.position());
-  Dispatch(Translate(event));
+  // Chromium takes a scroll for a touchpad's only if fingers rested first, and ends any other half a second after its
+  // last step, coasting or not. A quick stroke comes without that rest.
+  const bool moves = event.phase() == engine::TouchpadScrollEvent::PHASE_MOVE;
+  const bool sets_off = moves && !stroking_;
+  stroking_ = moves;
+  if (sets_off) {
+    engine::TouchpadScrollEvent rest = event;
+    rest.set_phase(engine::TouchpadScrollEvent::PHASE_HOLD);
+    rest.clear_delta();
+    auto alive = weak_factory_.GetWeakPtr();
+    Dispatch(Translate(rest, scale_));
+    if (!alive) {
+      return;
+    }
+  }
+  Dispatch(Translate(event, scale_));
 }
 
 void View::HandleTouchpadPinch(const engine::TouchpadPinchEvent& event) {

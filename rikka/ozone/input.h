@@ -8,6 +8,7 @@
 #include "base/time/time.h"
 #include "rikka/protocol/view.pb.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/vector2d_f.h"
 
 namespace ui {
 class Event;
@@ -31,8 +32,16 @@ class PointerState {
   gfx::PointF position_;
 };
 
-std::unique_ptr<ui::Event> Translate(const engine::WheelEvent& event);
-std::unique_ptr<ui::Event> Translate(const engine::TouchpadScrollEvent& event);
+// Chromium's wheel scrolls by whole pixels, so what a step leaves over goes along with the next one.
+class WheelState {
+ public:
+  std::unique_ptr<ui::Event> Translate(const engine::WheelEvent& event, float scale);
+
+ private:
+  gfx::Vector2dF owed_;
+};
+
+std::unique_ptr<ui::Event> Translate(const engine::TouchpadScrollEvent& event, float scale);
 std::unique_ptr<ui::Event> Translate(const engine::TouchpadPinchEvent& event);
 std::unique_ptr<ui::Event> Translate(const engine::KeyEvent& event);
 

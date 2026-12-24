@@ -107,6 +107,9 @@ class View : public ui::PlatformWindow {
   bool has_capture_ = false;
   ui::PlatformWindowState state_ = ui::PlatformWindowState::kNormal;
   PointerState pointer_;
+  WheelState wheel_;
+  // Fingers are moving on the touchpad.
+  bool stroking_ = false;
   scoped_refptr<ui::PlatformCursor> cursor_;
   ViewDrag drag_;
 

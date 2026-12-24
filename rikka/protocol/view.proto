@@ -90,16 +90,18 @@ message WheelEvent {
   uint32 view = 1;
   uint64 time = 2;
   Point position = 3;
-  // Positive values scroll right and down; 120 is one notch.
+  // How far the wheel turned: positive values scroll right and down; 120 is one notch.
   sint32 notches_x = 4;
   sint32 notches_y = 5;
   Modifiers modifiers = 6;
+  // How far that scrolls.
+  Point delta = 7;
 }
 
 message TouchpadScrollEvent {
   enum Phase {
     PHASE_UNSPECIFIED = 0;
-    // Fingers rest on the touchpad, which stops a running fling.
+    // Fingers rest on the touchpad, which stops a running fling. A quick stroke comes without it.
     PHASE_HOLD = 1;
     PHASE_MOVE = 2;
     // Fingers were lifted; `delta` is the velocity in pixels per second.
