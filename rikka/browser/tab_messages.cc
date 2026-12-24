@@ -164,7 +164,8 @@ void Command(TabPage& page, engine::CommandTab::Command command) {
       contents.Stop();
       break;
     case Tab::COMMAND_EXIT_FULLSCREEN:
-      contents.ExitFullscreen(/*will_cause_resize=*/true);
+      // The view keeps its size when the host was in fullscreen before the page.
+      contents.ExitFullscreen(/*will_cause_resize=*/false);
       break;
     case Tab::COMMAND_MUTE:
       contents.SetAudioMuted(true);

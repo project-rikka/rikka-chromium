@@ -678,7 +678,6 @@ class EngineTest(unittest.TestCase):
         host.messages.clear()
         host.send(command_tab={"tab": tab, "command": "COMMAND_EXIT_FULLSCREEN"})
         host.wait("request to leave fullscreen", lambda: requested(False))
-        host.show(host.views[tab])
         host.title(tab, "part")
         host.wait("windowed tab", lambda: not host.tabs[tab].fullscreen)
 
